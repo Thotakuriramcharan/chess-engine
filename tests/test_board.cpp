@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "bitboard.h"
+#include "board.h"
 
 TEST(BitboardTest, SetClearTest) {
     Bitboard b = 0;
@@ -63,4 +64,103 @@ TEST(BitboardTest, Printing) {
         "1 . . . . . . . \n"
         "1 1 1 1 1 1 1 1 \n"
         "a b c d e f g h\n");
+}
+TEST(BoardTest, StartPosition) {
+    Board b;
+    b.set_start_position();
+
+    EXPECT_EQ(b.pieces[WHITE][PAWN], RANK_2);
+    EXPECT_EQ(b.pieces[BLACK][PAWN], RANK_7);
+
+    EXPECT_EQ(b.by_color[WHITE], RANK_1 | RANK_2);
+    EXPECT_EQ(b.by_color[BLACK], RANK_7 | RANK_8);
+
+    EXPECT_EQ(b.pieces[WHITE][KING], bit(E1));
+    EXPECT_EQ(b.pieces[BLACK][QUEEN], bit(D8));
+    EXPECT_EQ(b.pieces[WHITE][KNIGHT], bit(B1) | bit(G1));
+
+    EXPECT_EQ(popcount(b.occupied), 32);
+    EXPECT_EQ(b.side_to_move, WHITE);
+    EXPECT_EQ(b.castling_rights, ALL_CASTLING);
+    EXPECT_EQ(b.ep_square, SQ_NONE);
+    EXPECT_EQ(b.halfmove_clock, 0);
+    EXPECT_EQ(b.fullmove_number, 1);
+
+    EXPECT_TRUE(b.is_consistent());
+}
+TEST(BoardTest, PutRemovePiece) {
+    Board b;
+
+    b.put_piece(BLACK, ROOK, H5);
+
+    EXPECT_EQ(b.pieces[BLACK][ROOK], bit(H5));
+    EXPECT_EQ(b.by_color[BLACK], bit(H5));
+    EXPECT_EQ(b.occupied, bit(H5));
+
+    EXPECT_EQ(b.piece_type_at(H5), ROOK);
+    EXPECT_EQ(b.color_at(H5), BLACK);
+    EXPECT_TRUE(b.is_consistent());
+
+    b.remove_piece(BLACK, ROOK, H5);
+
+    EXPECT_EQ(b.pieces[BLACK][ROOK], 0ULL);
+    EXPECT_EQ(b.by_color[BLACK], 0ULL);
+    EXPECT_EQ(b.occupied, 0ULL);
+    EXPECT_EQ(b.piece_type_at(H5), NO_PIECE_TYPE);
+    EXPECT_TRUE(b.is_consistent());
+}
+TEST(BoardTest, SquareNames) {
+    EXPECT_EQ(square_name(0), "a1");
+    EXPECT_EQ(square_name(63), "h8");
+    EXPECT_EQ(square_name(28), "e4");
+
+    EXPECT_EQ(parse_square("e4"), 28);
+    EXPECT_EQ(parse_square("a1"), 0);
+    EXPECT_EQ(parse_square("h8"), 63);
+
+    EXPECT_EQ(parse_square("i9"), SQ_NONE);
+    EXPECT_EQ(parse_square(""), SQ_NONE);
+
+    for (int sq = 0; sq < 64; ++sq) {
+        EXPECT_EQ(parse_square(square_name(sq)), sq);
+    }
+}
+TEST(BoardTest, ClearBoard) {
+    Board b;
+    b.set_start_position();
+    b.clear();
+
+    for (int c = 0; c < COLOR_NB; ++c) {
+        for (int pt = 0; pt < PIECE_TYPE_NB; ++pt) {
+            EXPECT_EQ(b.pieces[c][pt], 0ULL);
+        }
+
+        EXPECT_EQ(b.by_color[c], 0ULL);
+    }
+
+    EXPECT_EQ(b.occupied, 0ULL);
+    EXPECT_EQ(b.side_to_move, WHITE);
+    EXPECT_EQ(b.castling_rights, 0);
+    EXPECT_EQ(b.ep_square, SQ_NONE);
+    EXPECT_EQ(b.halfmove_clock, 0);
+    EXPECT_EQ(b.fullmove_number, 1);
+    EXPECT_EQ(b.hash, 0ULL);
+
+    EXPECT_TRUE(b.is_consistent());
+}
+TEST(BoardTest, DetectInconsistency) {
+    Board b;
+    b.set_start_position();
+
+    EXPECT_TRUE(b.is_consistent());
+
+    b.occupied &= ~bit(E1);
+
+    EXPECT_FALSE(b.is_consistent());
+
+    b.set_start_position();
+
+    b.pieces[WHITE][QUEEN] |= bit(E1);
+
+    EXPECT_FALSE(b.is_consistent());
 }
