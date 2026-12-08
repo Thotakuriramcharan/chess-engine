@@ -21,3 +21,6 @@ inline Bitboard pawn_attacks(Color c, int sq) {
 }
 
 void generate_pseudo_legal(const Board& b, MoveList& out);
+Bitboard bishop_attacks(int sq, Bitboard occ);
+Bitboard rook_attacks(int sq, Bitboard occ);
+Bitboard queen_attacks(int sq, Bitboard occ);

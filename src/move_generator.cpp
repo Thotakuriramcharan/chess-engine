@@ -3,7 +3,24 @@
 Bitboard KnightAttacks[64];
 Bitboard KingAttacks[64];
 Bitboard PawnAttacks[2][64];
+enum Direction {
+    DIR_N,
+    DIR_NE,
+    DIR_E,
+    DIR_SE,
+    DIR_S,
+    DIR_SW,
+    DIR_W,
+    DIR_NW,
+    DIR_NB
+};
 
+Bitboard Ray[DIR_NB][64];
+
+static const bool POSITIVE[DIR_NB] = {
+    true, true, true, false,
+    false, false, false, true
+};
 static Bitboard knight_from(Bitboard n) {
     Bitboard l1 = (n >> 1) & NOT_FILE_H;
     Bitboard l2 = (n >> 2) & NOT_FILE_GH;
@@ -23,7 +40,28 @@ static Bitboard king_from(Bitboard k) {
          | north_east(k) | north_west(k)
          | south_east(k) | south_west(k);
 }
+static void init_rays() {
+    const int df[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+    const int dr[8] = {1, 1, 0, -1, -1, -1, 0, 1};
 
+    for (int sq = 0; sq < 64; ++sq) {
+        for (int d = 0; d < DIR_NB; ++d) {
+            Bitboard r = 0;
+
+            int f = file_of(sq) + df[d];
+            int rk = rank_of(sq) + dr[d];
+
+            while (f >= 0 && f < 8 && rk >= 0 && rk < 8) {
+                r |= bit(make_square(f, rk));
+
+                f += df[d];
+                rk += dr[d];
+            }
+
+            Ray[d][sq] = r;
+        }
+    }
+}
 void init_attacks() {
     for (int sq = 0; sq < 64; ++sq) {
         Bitboard b = bit(sq);
@@ -37,11 +75,53 @@ void init_attacks() {
         PawnAttacks[BLACK][sq] =
             south_east(b) | south_west(b);
     }
+    init_rays();
 }
-static Bitboard attacks_for(PieceType pt, int sq, Bitboard) {
+static inline Bitboard ray_attacks(int dir, int sq, Bitboard occ) {
+    Bitboard attacks = Ray[dir][sq];
+    Bitboard blockers = attacks & occ;
+
+    if (blockers) {
+        int first = POSITIVE[dir]
+            ? lsb(blockers)
+            : msb(blockers);
+
+        attacks ^= Ray[dir][first];
+    }
+
+    return attacks;
+}
+
+Bitboard bishop_attacks(int sq, Bitboard occ) {
+    return ray_attacks(DIR_NE, sq, occ)
+         | ray_attacks(DIR_SE, sq, occ)
+         | ray_attacks(DIR_SW, sq, occ)
+         | ray_attacks(DIR_NW, sq, occ);
+}
+
+Bitboard rook_attacks(int sq, Bitboard occ) {
+    return ray_attacks(DIR_N, sq, occ)
+         | ray_attacks(DIR_E, sq, occ)
+         | ray_attacks(DIR_S, sq, occ)
+         | ray_attacks(DIR_W, sq, occ);
+}
+
+Bitboard queen_attacks(int sq, Bitboard occ) {
+    return bishop_attacks(sq, occ) | rook_attacks(sq, occ);
+}
+static Bitboard attacks_for(PieceType pt, int sq, Bitboard occ) {
     switch (pt) {
         case KNIGHT:
             return knight_attacks(sq);
+
+        case BISHOP:
+            return bishop_attacks(sq, occ);
+
+        case ROOK:
+            return rook_attacks(sq, occ);
+
+        case QUEEN:
+            return queen_attacks(sq, occ);
 
         case KING:
             return king_attacks(sq);
@@ -80,5 +160,8 @@ static void generate_piece_moves(
 
 void generate_pseudo_legal(const Board& b, MoveList& out) {
     generate_piece_moves(b, out, KNIGHT);
+    generate_piece_moves(b, out, BISHOP);
+    generate_piece_moves(b, out, ROOK);
+    generate_piece_moves(b, out, QUEEN);
     generate_piece_moves(b, out, KING);
 }
