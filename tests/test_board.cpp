@@ -164,3 +164,162 @@ TEST(BoardTest, DetectInconsistency) {
 
     EXPECT_FALSE(b.is_consistent());
 }
+TEST(MoveTest, EncodingRoundTrip) {
+    Move m(E2, E4, DOUBLE_PUSH);
+
+    EXPECT_EQ(m.from(), E2);
+    EXPECT_EQ(m.to(), E4);
+    EXPECT_EQ(m.flags(), DOUBLE_PUSH);
+    EXPECT_FALSE(m.is_capture());
+    EXPECT_FALSE(m.is_promotion());
+    EXPECT_EQ(m.to_uci(), "e2e4");
+    EXPECT_EQ(sizeof(Move), 2U);
+
+    for (int from = 0; from < 64; ++from) {
+        for (int to = 0; to < 64; ++to) {
+            for (int flag = 0; flag < 16; ++flag) {
+                Move move(from, to, flag);
+
+                EXPECT_EQ(move.from(), from);
+                EXPECT_EQ(move.to(), to);
+                EXPECT_EQ(move.flags(), flag);
+            }
+        }
+    }
+}
+TEST(MoveTest, FlagsAndUCI) {
+    Move promotion(A7, A8, PROMO_Q);
+
+    EXPECT_TRUE(promotion.is_promotion());
+    EXPECT_FALSE(promotion.is_capture());
+    EXPECT_EQ(promotion.to_uci(), "a7a8q");
+
+    Move capture(B7, A8, PROMO_CAP_N);
+
+    EXPECT_TRUE(capture.is_capture());
+    EXPECT_TRUE(capture.is_promotion());
+    EXPECT_EQ(capture.to_uci(), "b7a8n");
+
+    EXPECT_TRUE(Move(E5, F6, EP_CAPTURE).is_capture());
+    EXPECT_EQ(Move(E1, G1, KING_CASTLE).to_uci(), "e1g1");
+    EXPECT_TRUE(Move().is_none());
+    EXPECT_EQ(Move().to_uci(), "0000");
+}
+TEST(MoveTest, MoveListOperations) {
+    MoveList ml;
+
+    EXPECT_EQ(ml.count, 0);
+
+    ml.add(Move(E2, E4, DOUBLE_PUSH));
+    ml.add(Move(G1, F3, QUIET));
+
+    EXPECT_EQ(ml.count, 2);
+    EXPECT_EQ(ml.moves[0].to_uci(), "e2e4");
+    EXPECT_EQ(ml.moves[1].to_uci(), "g1f3");
+
+    int count = 0;
+
+    for (Move m : ml) {
+        EXPECT_FALSE(m.is_none());
+        ++count;
+    }
+
+    EXPECT_EQ(count, 2);
+}
+TEST(MakeUnmakeTest, DoublePushRoundTrip) {
+    Board b, ref;
+
+    b.set_start_position();
+    ref.set_start_position();
+
+    Move m(E2, E4, DOUBLE_PUSH);
+
+    b.make_move(m);
+
+    EXPECT_TRUE(test_bit(b.pieces[WHITE][PAWN], E4));
+    EXPECT_FALSE(test_bit(b.pieces[WHITE][PAWN], E2));
+
+    EXPECT_EQ(b.ep_square, E3);
+    EXPECT_EQ(b.side_to_move, BLACK);
+    EXPECT_EQ(b.halfmove_clock, 0);
+    EXPECT_EQ(b.fullmove_number, 1);
+    EXPECT_EQ(b.history.size(), 1U);
+
+    EXPECT_TRUE(b.is_consistent());
+
+    b.unmake_move(m);
+
+    EXPECT_TRUE(same_position(b, ref));
+    EXPECT_TRUE(b.history.empty());
+}
+TEST(MakeUnmakeTest, CaptureRoundTrip) {
+    Board b;
+
+    b.put_piece(WHITE, KNIGHT, D4);
+    b.put_piece(BLACK, PAWN, E6);
+    b.halfmove_clock = 5;
+
+    Board ref = b;
+
+    Move m(D4, E6, CAPTURE);
+
+    b.make_move(m);
+
+    EXPECT_EQ(b.piece_type_at(E6), KNIGHT);
+    EXPECT_EQ(b.color_at(E6), WHITE);
+    EXPECT_EQ(b.by_color[BLACK], 0ULL);
+    EXPECT_EQ(b.halfmove_clock, 0);
+    EXPECT_EQ(b.history.back().captured, PAWN);
+
+    EXPECT_TRUE(b.is_consistent());
+
+    b.unmake_move(m);
+
+    EXPECT_EQ(b.piece_type_at(D4), KNIGHT);
+    EXPECT_EQ(b.piece_type_at(E6), PAWN);
+    EXPECT_EQ(b.color_at(E6), BLACK);
+
+    EXPECT_TRUE(same_position(b, ref));
+    EXPECT_TRUE(b.history.empty());
+}
+TEST(MakeUnmakeTest, QuietSequenceRestoresBoard) {
+    Board b, ref;
+
+    b.set_start_position();
+    ref.set_start_position();
+
+    Move seq[3] = {
+        Move(E2, E4, DOUBLE_PUSH),
+        Move(E7, E5, DOUBLE_PUSH),
+        Move(G1, F3, QUIET)
+    };
+
+    b.make_move(seq[0]);
+
+    EXPECT_EQ(b.ep_square, E3);
+    EXPECT_EQ(b.fullmove_number, 1);
+
+    b.make_move(seq[1]);
+
+    EXPECT_EQ(b.ep_square, E6);
+    EXPECT_EQ(b.fullmove_number, 2);
+
+    b.make_move(seq[2]);
+
+    EXPECT_EQ(b.side_to_move, BLACK);
+    EXPECT_EQ(b.ep_square, SQ_NONE);
+    EXPECT_EQ(b.halfmove_clock, 1);
+    EXPECT_EQ(b.history.size(), 3U);
+
+    EXPECT_TRUE(b.is_consistent());
+
+    for (int i = 2; i >= 0; --i) {
+        b.unmake_move(seq[i]);
+        EXPECT_TRUE(b.is_consistent());
+    }
+
+    EXPECT_TRUE(same_position(b, ref));
+    EXPECT_TRUE(b.history.empty());
+    EXPECT_EQ(b.fullmove_number, 1);
+    EXPECT_EQ(b.halfmove_clock, 0);
+}

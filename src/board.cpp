@@ -1,4 +1,5 @@
 #include "board.h"
+#include "move.h"
 
 Board::Board() {
     clear();
@@ -20,6 +21,7 @@ void Board::clear() {
     halfmove_clock = 0;
     fullmove_number = 1;
     hash = 0;
+    history.clear();
 }
 void Board::put_piece(Color c, PieceType pt, int sq) {
     Bitboard m = bit(sq);
@@ -182,4 +184,103 @@ int parse_square(const std::string& s) {
     int rank = s[1] - '1';
 
     return make_square(file, rank);
+}
+std::string Move::to_uci() const {
+    if (is_none())
+        return "0000";
+
+    std::string result =
+        square_name(from()) + square_name(to());
+
+    if (is_promotion())
+        result += "nbrq"[promo_offset()];
+
+    return result;
+}
+void Board::make_move(Move m) {
+    StateInfo st{
+        castling_rights,
+        ep_square,
+        halfmove_clock,
+        NO_PIECE_TYPE,
+        hash
+    };
+
+    const Color us = side_to_move;
+    const Color them = ~us;
+
+    const int from = m.from();
+    const int to = m.to();
+
+    const PieceType moving = piece_type_at(from);
+
+    if (m.is_capture()) {
+        st.captured = piece_type_at(to);
+        remove_piece(them, st.captured, to);
+    }
+
+    remove_piece(us, moving, from);
+    put_piece(us, moving, to);
+
+    ep_square = (m.flags() == DOUBLE_PUSH)
+        ? (from + to) / 2
+        : SQ_NONE;
+
+    halfmove_clock = (moving == PAWN || m.is_capture())
+        ? 0
+        : halfmove_clock + 1;
+
+    if (us == BLACK)
+        ++fullmove_number;
+
+    side_to_move = them;
+
+    history.push_back(st);
+}
+void Board::unmake_move(Move m) {
+    const StateInfo st = history.back();
+    history.pop_back();
+
+    side_to_move = ~side_to_move;
+
+    const Color us = side_to_move;
+    const Color them = ~us;
+
+    const int from = m.from();
+    const int to = m.to();
+
+    if (us == BLACK)
+        --fullmove_number;
+
+    const PieceType moving = piece_type_at(to);
+
+    remove_piece(us, moving, to);
+    put_piece(us, moving, from);
+
+    if (st.captured != NO_PIECE_TYPE)
+        put_piece(them, st.captured, to);
+
+    castling_rights = st.castling_rights;
+    ep_square = st.ep_square;
+    halfmove_clock = st.halfmove_clock;
+    hash = st.hash;
+}
+bool same_position(const Board& a, const Board& b) {
+    for (int c = 0; c < COLOR_NB; ++c) {
+        for (int pt = 0; pt < PIECE_TYPE_NB; ++pt) {
+            if (a.pieces[c][pt] != b.pieces[c][pt])
+                return false;
+        }
+
+        if (a.by_color[c] != b.by_color[c])
+            return false;
+    }
+
+    return a.occupied == b.occupied
+        && a.side_to_move == b.side_to_move
+        && a.castling_rights == b.castling_rights
+        && a.ep_square == b.ep_square
+        && a.halfmove_clock == b.halfmove_clock
+        && a.fullmove_number == b.fullmove_number
+        && a.hash == b.hash;
 }

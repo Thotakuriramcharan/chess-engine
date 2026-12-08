@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "bitboard.h"
+#include "move.h"
 
 enum Color : int {
     WHITE = 0,
@@ -37,6 +38,14 @@ std::string square_name(int sq);
 
 int parse_square(const std::string& s);
 
+struct StateInfo {
+    int castling_rights;
+    int ep_square;
+    int halfmove_clock;
+    PieceType captured;
+    std::uint64_t hash;
+};
+
 class Board {
 public:
     Bitboard pieces[COLOR_NB][PIECE_TYPE_NB];
@@ -50,11 +59,14 @@ public:
     int fullmove_number;
 
     std::uint64_t hash;
+    std::vector<StateInfo> history;
 
     Board();
 
     void clear();
     void set_start_position();
+    void make_move(Move m);
+    void unmake_move(Move m);
 
     void put_piece(Color c, PieceType pt, int sq);
     void remove_piece(Color c, PieceType pt, int sq);
@@ -65,3 +77,4 @@ public:
     bool is_consistent() const;
     std::string to_string() const;
 };
+bool same_position(const Board& a, const Board& b);
