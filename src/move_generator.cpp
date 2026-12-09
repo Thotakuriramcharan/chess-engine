@@ -165,3 +165,32 @@ void generate_pseudo_legal(const Board& b, MoveList& out) {
     generate_piece_moves(b, out, QUEEN);
     generate_piece_moves(b, out, KING);
 }
+bool is_square_attacked(const Board& b, int sq, Color by) {
+    if (pawn_attacks(~by, sq) & b.pieces[by][PAWN])
+        return true;
+
+    if (knight_attacks(sq) & b.pieces[by][KNIGHT])
+        return true;
+
+    if (king_attacks(sq) & b.pieces[by][KING])
+        return true;
+
+    Bitboard diag = b.pieces[by][BISHOP]
+                  | b.pieces[by][QUEEN];
+
+    if (diag && (bishop_attacks(sq, b.occupied) & diag))
+        return true;
+
+    Bitboard orth = b.pieces[by][ROOK]
+                  | b.pieces[by][QUEEN];
+
+    if (orth && (rook_attacks(sq, b.occupied) & orth))
+        return true;
+
+    return false;
+}
+bool in_check(const Board& b, Color c) {
+    Bitboard k = b.pieces[c][KING];
+
+    return k && is_square_attacked(b, lsb(k), ~c);
+}

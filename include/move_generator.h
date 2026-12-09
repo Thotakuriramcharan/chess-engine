@@ -24,3 +24,5 @@ void generate_pseudo_legal(const Board& b, MoveList& out);
 Bitboard bishop_attacks(int sq, Bitboard occ);
 Bitboard rook_attacks(int sq, Bitboard occ);
 Bitboard queen_attacks(int sq, Bitboard occ);
+bool is_square_attacked(const Board& b, int sq, Color by);
+bool in_check(const Board& b, Color c);
