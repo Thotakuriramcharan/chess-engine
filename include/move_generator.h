@@ -26,3 +26,8 @@ Bitboard rook_attacks(int sq, Bitboard occ);
 Bitboard queen_attacks(int sq, Bitboard occ);
 bool is_square_attacked(const Board& b, int sq, Color by);
 bool in_check(const Board& b, Color c);
+void generate_legal(Board& b, MoveList& out);
+
+bool has_legal_moves(Board& b);
+bool is_checkmate(Board& b);
+bool is_stalemate(Board& b);

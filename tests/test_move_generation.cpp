@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include "move_generator.h"
 #include "test_helpers.h"
+#include <random>
 
 namespace {
     struct AttackInit {
@@ -716,6 +717,180 @@ TEST(SpecialMoves, PromotionRoundTrip) {
                 EXPECT_TRUE(b.is_consistent());
                 EXPECT_TRUE(same_position(b, original));
             }
+        }
+    }
+}
+TEST(Legality, StartPosition) {
+    Board b;
+    b.set_start_position();
+
+    Board original = b;
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    EXPECT_EQ(ml.count, 20);
+    EXPECT_TRUE(same_position(b, original));
+    EXPECT_TRUE(b.is_consistent());
+    EXPECT_TRUE(b.history.empty());
+}
+TEST(Legality, PinnedRookStaysOnFile) {
+    Board b = make_board("Ke1 Re2 ka8 re8");
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    EXPECT_EQ(ml.count, 10);
+
+    int rook_moves = 0;
+    int king_moves = 0;
+
+    for (Move m : ml) {
+        if (m.from() == E2) {
+            EXPECT_EQ(file_of(m.to()), 4);
+            ++rook_moves;
+        } else {
+            EXPECT_EQ(m.from(), E1);
+            ++king_moves;
+        }
+    }
+
+    EXPECT_EQ(rook_moves, 6);
+    EXPECT_EQ(king_moves, 4);
+}
+TEST(Legality, CheckEvasion) {
+    Board b = make_board("Ke1 ka8 re8");
+
+    EXPECT_TRUE(in_check(b, WHITE));
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    EXPECT_EQ(ml.count, 4);
+
+    Bitboard targets = 0;
+
+    for (Move m : ml) {
+        EXPECT_EQ(m.from(), E1);
+        targets |= bit(m.to());
+    }
+
+    EXPECT_EQ(targets,
+        bit(D1) | bit(D2) | bit(F1) | bit(F2));
+}
+TEST(Legality, KingCaptureSafety) {
+    Board b = make_board("Ke1 qe2 re8 ka8");
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    EXPECT_EQ(ml.count, 0);
+    EXPECT_TRUE(is_checkmate(b));
+
+    b.remove_piece(BLACK, ROOK, E8);
+
+    ml.count = 0;
+    generate_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 1);
+
+    EXPECT_EQ(ml.moves[0], Move(E1, E2, CAPTURE));
+    EXPECT_FALSE(is_checkmate(b));
+}
+TEST(Legality, FoolsMateIsCheckmate) {
+    Board b;
+    b.set_start_position();
+
+    b.make_move(Move(F2, F3, QUIET));
+    b.make_move(Move(E7, E5, DOUBLE_PUSH));
+    b.make_move(Move(G2, G4, DOUBLE_PUSH));
+    b.make_move(Move(D8, H4, QUIET));
+
+    EXPECT_TRUE(in_check(b, WHITE));
+    EXPECT_TRUE(is_checkmate(b));
+    EXPECT_FALSE(is_stalemate(b));
+    EXPECT_FALSE(has_legal_moves(b));
+}
+TEST(Legality, StalemateDetected) {
+    Board b = make_board("Qf7 Kg6 kh8", BLACK);
+
+    EXPECT_FALSE(in_check(b, BLACK));
+    EXPECT_FALSE(has_legal_moves(b));
+
+    EXPECT_TRUE(is_stalemate(b));
+    EXPECT_FALSE(is_checkmate(b));
+}
+TEST(Legality, EnPassantExposesKing) {
+    Board b = make_board("Kh5 Pg5 pf5 ra5 ka8");
+    b.ep_square = F6;
+
+    MoveList pseudo;
+    generate_pseudo_legal(b, pseudo);
+
+    bool ep_generated = false;
+
+    for (Move m : pseudo) {
+        if (m.flags() == EP_CAPTURE)
+            ep_generated = true;
+    }
+
+    EXPECT_TRUE(ep_generated);
+
+    Board original = b;
+
+    MoveList legal;
+    generate_legal(b, legal);
+
+    for (Move m : legal) {
+        EXPECT_NE(m.flags(), EP_CAPTURE);
+    }
+
+    EXPECT_TRUE(same_position(b, original));
+    EXPECT_TRUE(b.is_consistent());
+}
+TEST(Legality, RandomPlayoutsNeverLeaveKingInCheck) {
+    std::mt19937 rng(12345);
+
+    for (int game = 0; game < 200; ++game) {
+        Board b;
+        b.set_start_position();
+
+        for (int ply = 0; ply < 120; ++ply) {
+            MoveList ml;
+            generate_legal(b, ml);
+
+            if (ml.count == 0)
+                break;
+
+            Move m = ml.moves[rng() % ml.count];
+            const Color mover = b.side_to_move;
+
+            if (ply % 10 == 0) {
+                Board original = b;
+
+                b.make_move(m);
+
+                ASSERT_FALSE(in_check(b, mover))
+                    << m.to_uci();
+
+                ASSERT_TRUE(b.is_consistent());
+
+                b.unmake_move(m);
+
+                ASSERT_TRUE(same_position(b, original));
+                ASSERT_TRUE(b.is_consistent());
+                ASSERT_EQ(b.history.size(),
+                          original.history.size());
+            }
+
+            b.make_move(m);
+
+            ASSERT_FALSE(in_check(b, mover))
+                << "Game: " << game
+                << ", Ply: " << ply
+                << ", Move: " << m.to_uci();
+
+            ASSERT_TRUE(b.is_consistent());
         }
     }
 }

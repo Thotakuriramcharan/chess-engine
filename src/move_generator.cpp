@@ -291,3 +291,34 @@ bool in_check(const Board& b, Color c) {
 
     return k && is_square_attacked(b, lsb(k), ~c);
 }
+void generate_legal(Board& b, MoveList& out) {
+    MoveList pseudo;
+    generate_pseudo_legal(b, pseudo);
+
+    const Color us = b.side_to_move;
+
+    for (Move m : pseudo) {
+        b.make_move(m);
+
+        if (!in_check(b, us))
+            out.add(m);
+
+        b.unmake_move(m);
+    }
+}
+bool has_legal_moves(Board& b) {
+    MoveList ml;
+    generate_legal(b, ml);
+
+    return ml.count > 0;
+}
+
+bool is_checkmate(Board& b) {
+    return in_check(b, b.side_to_move)
+        && !has_legal_moves(b);
+}
+
+bool is_stalemate(Board& b) {
+    return !in_check(b, b.side_to_move)
+        && !has_legal_moves(b);
+}
