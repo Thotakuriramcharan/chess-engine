@@ -50,32 +50,46 @@ TEST(MoveGenTest, StartPosition) {
     Board b;
     b.set_start_position();
 
-    MoveList ml;
-    generate_pseudo_legal(b, ml);
+    for (Color us : {WHITE, BLACK}) {
+        b.side_to_move = us;
 
-    EXPECT_EQ(ml.count, 4);
+        MoveList ml;
+        generate_pseudo_legal(b, ml);
 
-    for (Move m : ml) {
-        EXPECT_EQ(b.piece_type_at(m.from()), KNIGHT);
-        EXPECT_EQ(m.flags(), QUIET);
+        int pawns = 0;
+        int knights = 0;
+
+        for (Move m : ml) {
+            PieceType pt = b.piece_type_at(m.from());
+
+            if (pt == PAWN)
+                ++pawns;
+            else if (pt == KNIGHT)
+                ++knights;
+        }
+
+        EXPECT_EQ(ml.count, 20);
+        EXPECT_EQ(pawns, 16);
+        EXPECT_EQ(knights, 4);
     }
 }
 TEST(MoveGenTest, CapturesAndOwnPieces) {
-    Board b;
+    Board b = make_board("Nd4 Pe6");
 
-    b.put_piece(WHITE, KNIGHT, D4);
+    b.remove_piece(WHITE, PAWN, E6);
     b.put_piece(BLACK, PAWN, E6);
     b.put_piece(WHITE, PAWN, C2);
 
     MoveList ml;
     generate_pseudo_legal(b, ml);
 
-    EXPECT_EQ(ml.count, 7);
-
     int captures = 0;
     int quiets = 0;
 
     for (Move m : ml) {
+        if (m.from() != D4)
+            continue;
+
         EXPECT_NE(m.to(), C2);
 
         if (m.is_capture()) {
@@ -125,30 +139,27 @@ TEST(Sliders, StartPositionBishopBlocked) {
     MoveList ml;
     generate_pseudo_legal(b, ml);
 
-    EXPECT_EQ(ml.count, 4);
-
     for (Move m : ml) {
-        EXPECT_EQ(b.piece_type_at(m.from()), KNIGHT);
+        PieceType pt = b.piece_type_at(m.from());
+
+        EXPECT_NE(pt, BISHOP);
+        EXPECT_NE(pt, ROOK);
+        EXPECT_NE(pt, QUEEN);
     }
 }
 TEST(Sliders, RookMoveGeneration) {
-    Board b;
-
-    b.put_piece(WHITE, ROOK, A1);
-    b.put_piece(WHITE, PAWN, A4);
-    b.put_piece(BLACK, KNIGHT, D1);
+    Board b = make_board("Ra1 Pa4 nd1");
 
     MoveList ml;
     generate_pseudo_legal(b, ml);
-
-    EXPECT_EQ(ml.count, 5);
 
     int captures = 0;
     int quiets = 0;
     Bitboard targets = 0;
 
     for (Move m : ml) {
-        EXPECT_EQ(m.from(), A1);
+        if (m.from() != A1)
+            continue;
 
         targets |= bit(m.to());
 
@@ -346,4 +357,173 @@ TEST(Attacks, ForwardReverseAgreement) {
             }
         }
     }
+}
+TEST(PawnGen, WhitePushesAndBlockers) {
+    Board b = make_board("Pe2");
+
+    MoveList ml;
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 2);
+
+    EXPECT_EQ(ml.moves[0], Move(E2, E3, QUIET));
+    EXPECT_EQ(ml.moves[1], Move(E2, E4, DOUBLE_PUSH));
+
+    b = make_board("Pe2 ne3");
+    ml.count = 0;
+
+    generate_pseudo_legal(b, ml);
+    EXPECT_EQ(ml.count, 0);
+
+    b = make_board("Pe2 ne4");
+    ml.count = 0;
+
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 1);
+    EXPECT_EQ(ml.moves[0], Move(E2, E3, QUIET));
+
+    b = make_board("Pe3");
+    ml.count = 0;
+
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 1);
+    EXPECT_EQ(ml.moves[0], Move(E3, E4, QUIET));
+}
+TEST(PawnGen, BlackPushes) {
+    Board b = make_board("pe7", BLACK);
+
+    MoveList ml;
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 2);
+
+    EXPECT_EQ(ml.moves[0], Move(E7, E6, QUIET));
+    EXPECT_EQ(ml.moves[1], Move(E7, E5, DOUBLE_PUSH));
+
+    b = make_board("pe7 Ne6", BLACK);
+    ml.count = 0;
+
+    generate_pseudo_legal(b, ml);
+    EXPECT_EQ(ml.count, 0);
+}
+TEST(PawnGen, CapturesAndEdges) {
+    Board b = make_board("Pe4 nd5 Pf5");
+
+    MoveList ml;
+    generate_pseudo_legal(b, ml);
+
+    int captures = 0;
+
+    for (Move m : ml) {
+        if (m.from() != E4)
+            continue;
+
+        EXPECT_NE(m.to(), F5);
+
+        if (m.is_capture()) {
+            ++captures;
+            EXPECT_EQ(m.to(), D5);
+        }
+    }
+
+    EXPECT_EQ(captures, 1);
+
+    b = make_board("Pa4 nh5");
+    ml.count = 0;
+
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 1);
+    EXPECT_EQ(ml.moves[0], Move(A4, A5, QUIET));
+
+    b = make_board("Ph4 na6");
+    ml.count = 0;
+
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 1);
+    EXPECT_EQ(ml.moves[0], Move(H4, H5, QUIET));
+}
+TEST(PawnGen, QuietPromotions) {
+    Board b = make_board("Pe7");
+
+    MoveList ml;
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 4);
+
+    int flags = 0;
+
+    for (Move m : ml) {
+        EXPECT_EQ(m.from(), E7);
+        EXPECT_EQ(m.to(), E8);
+        EXPECT_TRUE(m.is_promotion());
+        EXPECT_FALSE(m.is_capture());
+
+        flags |= 1 << m.flags();
+    }
+
+    EXPECT_EQ(flags, 0xF00);
+}
+TEST(PawnGen, PromotionWithCaptures) {
+    const Board positions[] = {
+        make_board("Pe7 rd8 rf8"),
+        make_board("pb2 Ra1 Rc1", BLACK)
+    };
+
+    for (const Board& b : positions) {
+        MoveList ml;
+        generate_pseudo_legal(b, ml);
+
+        ASSERT_EQ(ml.count, 12);
+
+        int captures = 0;
+        int quiets = 0;
+
+        for (Move m : ml) {
+            EXPECT_TRUE(m.is_promotion());
+
+            if (m.is_capture())
+                ++captures;
+            else
+                ++quiets;
+        }
+
+        EXPECT_EQ(captures, 8);
+        EXPECT_EQ(quiets, 4);
+    }
+}
+TEST(PawnGen, EnPassantGenerated) {
+    Board b = make_board("Pe5 pd7", BLACK);
+
+    b.make_move(Move(D7, D5, DOUBLE_PUSH));
+
+    EXPECT_EQ(b.ep_square, D6);
+
+    MoveList ml;
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 2);
+
+    int ep = 0;
+
+    for (Move m : ml) {
+        if (m.flags() == EP_CAPTURE) {
+            ++ep;
+            EXPECT_EQ(m.from(), E5);
+            EXPECT_EQ(m.to(), D6);
+        }
+    }
+
+    EXPECT_EQ(ep, 1);
+
+    b.remove_piece(BLACK, PAWN, D5);
+    ml.count = 0;
+
+    generate_pseudo_legal(b, ml);
+
+    ASSERT_EQ(ml.count, 1);
+    EXPECT_EQ(ml.moves[0], Move(E5, E6, QUIET));
 }

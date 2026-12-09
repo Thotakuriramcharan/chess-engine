@@ -157,8 +157,74 @@ static void generate_piece_moves(
             ml.add(Move(from, pop_lsb(quiets), QUIET));
     }
 }
+static void add_promotions(MoveList& ml, int from, int to, bool capture) {
+    const int base = capture ? PROMO_CAP_N : PROMO_N;
 
+    ml.add(Move(from, to, base + 3));
+    ml.add(Move(from, to, base + 2));
+    ml.add(Move(from, to, base + 1));
+    ml.add(Move(from, to, base));
+}
+static void generate_pawn_moves(const Board& b, MoveList& ml) {
+    const Color us = b.side_to_move;
+    const Bitboard pawns = b.pieces[us][PAWN];
+    const Bitboard enemy = b.by_color[~us];
+    const Bitboard empty = ~b.occupied;
+    const int up = (us == WHITE) ? 8 : -8;
+    const Bitboard last_rank = (us == WHITE) ? RANK_8 : RANK_1;
+
+    Bitboard single = ((us == WHITE) ? north(pawns) : south(pawns)) & empty;
+
+    Bitboard dbl = ((us == WHITE)
+        ? north(single & RANK_3)
+        : south(single & RANK_6)) & empty;
+
+    Bitboard s = single & ~last_rank;
+
+    while (s) {
+        int to = pop_lsb(s);
+        ml.add(Move(to - up, to, QUIET));
+    }
+
+    Bitboard sp = single & last_rank;
+
+    while (sp) {
+        int to = pop_lsb(sp);
+        add_promotions(ml, to - up, to, false);
+    }
+
+    while (dbl) {
+        int to = pop_lsb(dbl);
+        ml.add(Move(to - 2 * up, to, DOUBLE_PUSH));
+    }
+
+    Bitboard p = pawns;
+
+    while (p) {
+        int from = pop_lsb(p);
+        Bitboard atk = pawn_attacks(us, from);
+        Bitboard caps = atk & enemy;
+
+        while (caps) {
+            int to = pop_lsb(caps);
+
+            if (bit(to) & last_rank)
+                add_promotions(ml, from, to, true);
+            else
+                ml.add(Move(from, to, CAPTURE));
+        }
+
+        if (b.ep_square != SQ_NONE && (atk & bit(b.ep_square))) {
+            int captured = b.ep_square - up;
+
+            if (test_bit(empty, b.ep_square) &&
+                test_bit(b.pieces[~us][PAWN], captured))
+                ml.add(Move(from, b.ep_square, EP_CAPTURE));
+        }
+    }
+}
 void generate_pseudo_legal(const Board& b, MoveList& out) {
+    generate_pawn_moves(b, out);
     generate_piece_moves(b, out, KNIGHT);
     generate_piece_moves(b, out, BISHOP);
     generate_piece_moves(b, out, ROOK);
