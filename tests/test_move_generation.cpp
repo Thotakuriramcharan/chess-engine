@@ -527,3 +527,195 @@ TEST(PawnGen, EnPassantGenerated) {
     ASSERT_EQ(ml.count, 1);
     EXPECT_EQ(ml.moves[0], Move(E5, E6, QUIET));
 }
+TEST(SpecialMoves, CastlingRoundTrip) {
+    for (Color us : {WHITE, BLACK}) {
+        Board b = make_board("Ke1 Ra1 Rh1 ke8 ra8 rh8", us);
+        b.castling_rights = ALL_CASTLING;
+
+        Board original = b;
+        int k = us == WHITE ? E1 : E8;
+
+        for (bool kingside : {true, false}) {
+            Move m(k, kingside ? k + 2 : k - 2,
+                   kingside ? KING_CASTLE : QUEEN_CASTLE);
+
+            b.make_move(m);
+
+            EXPECT_TRUE(test_bit(b.pieces[us][KING], m.to()));
+            EXPECT_TRUE(test_bit(b.pieces[us][ROOK],
+                                 kingside ? k + 1 : k - 1));
+            EXPECT_FALSE(test_bit(b.occupied,
+                                  kingside ? k + 3 : k - 4));
+            EXPECT_EQ(b.castling_rights,
+                      us == WHITE ? 12 : 3);
+
+            EXPECT_TRUE(b.is_consistent());
+
+            b.unmake_move(m);
+
+            EXPECT_TRUE(b.is_consistent());
+            EXPECT_TRUE(same_position(b, original));
+        }
+    }
+}
+TEST(SpecialMoves, CastlingRightsLoss) {
+    Board b = make_board("Ke1 Ra1 Rh1 ke8");
+    b.castling_rights = WHITE_OO | WHITE_OOO;
+
+    Board original = b;
+
+    Move rook(H1, H2, QUIET);
+    b.make_move(rook);
+    EXPECT_EQ(b.castling_rights, WHITE_OOO);
+    b.unmake_move(rook);
+    EXPECT_TRUE(same_position(b, original));
+
+    Move king(E1, E2, QUIET);
+    b.make_move(king);
+    EXPECT_EQ(b.castling_rights, 0);
+    b.unmake_move(king);
+    EXPECT_TRUE(same_position(b, original));
+
+    b = make_board("Ke1 Bg7 ke8 rh8");
+    b.castling_rights = BLACK_OO;
+    original = b;
+
+    Move capture(G7, H8, CAPTURE);
+    b.make_move(capture);
+
+    EXPECT_EQ(b.castling_rights, 0);
+    EXPECT_TRUE(b.is_consistent());
+
+    b.unmake_move(capture);
+
+    EXPECT_TRUE(b.is_consistent());
+    EXPECT_TRUE(same_position(b, original));
+}
+static int count_castles(const Board& b) {
+    MoveList ml;
+    generate_pseudo_legal(b, ml);
+
+    int count = 0;
+
+    for (Move m : ml) {
+        if (m.flags() == KING_CASTLE ||
+            m.flags() == QUEEN_CASTLE)
+            ++count;
+    }
+
+    return count;
+}
+TEST(SpecialMoves, CastlingConditions) {
+    Board b = make_board("Ke1 Ra1 Rh1 ke8");
+    b.castling_rights = WHITE_OO | WHITE_OOO;
+
+    EXPECT_EQ(count_castles(b), 2);
+
+    b.put_piece(BLACK, ROOK, F8);
+    EXPECT_EQ(count_castles(b), 1);
+    b.remove_piece(BLACK, ROOK, F8);
+
+    b.put_piece(BLACK, ROOK, E7);
+    EXPECT_EQ(count_castles(b), 0);
+    b.remove_piece(BLACK, ROOK, E7);
+
+    b.put_piece(WHITE, KNIGHT, B1);
+    EXPECT_EQ(count_castles(b), 1);
+    b.remove_piece(WHITE, KNIGHT, B1);
+
+    b.put_piece(BLACK, ROOK, B8);
+    EXPECT_EQ(count_castles(b), 2);
+    b.remove_piece(BLACK, ROOK, B8);
+
+    b.put_piece(BLACK, ROOK, G8);
+    EXPECT_EQ(count_castles(b), 1);
+    b.remove_piece(BLACK, ROOK, G8);
+
+    b.remove_piece(WHITE, ROOK, H1);
+    EXPECT_EQ(count_castles(b), 1);
+
+    b.castling_rights = 0;
+    EXPECT_EQ(count_castles(b), 0);
+}
+TEST(SpecialMoves, BlackCastling) {
+    Board b = make_board("Ke1 ke8 ra8 rh8", BLACK);
+    b.castling_rights = BLACK_OO | BLACK_OOO;
+
+    EXPECT_EQ(count_castles(b), 2);
+
+    b.put_piece(WHITE, ROOK, D1);
+    EXPECT_EQ(count_castles(b), 1);
+    b.remove_piece(WHITE, ROOK, D1);
+
+    b.put_piece(WHITE, ROOK, E2);
+    EXPECT_EQ(count_castles(b), 0);
+}
+TEST(SpecialMoves, EnPassantRoundTrip) {
+    for (Color us : {WHITE, BLACK}) {
+        Board b = us == WHITE
+            ? make_board("Ke1 Pe5 pd5 ke8", WHITE)
+            : make_board("Ke1 Pd4 pe4 ke8", BLACK);
+
+        const int from = us == WHITE ? E5 : E4;
+        const int to = us == WHITE ? D6 : D3;
+        const int captured = us == WHITE ? D5 : D4;
+
+        b.ep_square = to;
+        Board original = b;
+
+        Move m(from, to, EP_CAPTURE);
+        b.make_move(m);
+
+        EXPECT_TRUE(test_bit(b.pieces[us][PAWN], to));
+        EXPECT_FALSE(test_bit(b.occupied, captured));
+        EXPECT_FALSE(test_bit(b.occupied, from));
+        EXPECT_EQ(b.ep_square, SQ_NONE);
+        EXPECT_EQ(b.halfmove_clock, 0);
+        EXPECT_TRUE(b.is_consistent());
+
+        b.unmake_move(m);
+
+        EXPECT_TRUE(b.is_consistent());
+        EXPECT_TRUE(same_position(b, original));
+    }
+}
+TEST(SpecialMoves, PromotionRoundTrip) {
+    for (Color us : {WHITE, BLACK}) {
+        Board b = us == WHITE
+            ? make_board("Ke1 Pa7 rb8 ke8", WHITE)
+            : make_board("Ke1 Rb1 pa2 ke8", BLACK);
+
+        Board original = b;
+
+        const int from = us == WHITE ? A7 : A2;
+
+        for (bool capture : {false, true}) {
+            const int to = us == WHITE
+                ? (capture ? B8 : A8)
+                : (capture ? B1 : A1);
+
+            const int base = capture ? PROMO_CAP_N : PROMO_N;
+
+            for (int i = 0; i < 4; ++i) {
+                Move m(from, to, base + i);
+
+                b.make_move(m);
+
+                EXPECT_TRUE(test_bit(
+                    b.pieces[us][PieceType(KNIGHT + i)], to));
+
+                EXPECT_EQ(b.pieces[us][PAWN], 0ULL);
+                EXPECT_TRUE(b.is_consistent());
+
+                if (capture) {
+    EXPECT_EQ(b.pieces[~us][ROOK], 0ULL);
+}
+
+                b.unmake_move(m);
+
+                EXPECT_TRUE(b.is_consistent());
+                EXPECT_TRUE(same_position(b, original));
+            }
+        }
+    }
+}

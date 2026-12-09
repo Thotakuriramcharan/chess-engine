@@ -1,5 +1,6 @@
 #include "board.h"
 #include "move.h"
+#include <array>
 
 Board::Board() {
     clear();
@@ -197,6 +198,24 @@ std::string Move::to_uci() const {
 
     return result;
 }
+static const std::array<int, 64>& castling_mask() {
+    static const std::array<int, 64> masks = [] {
+        std::array<int, 64> a;
+        a.fill(ALL_CASTLING);
+
+        a[A1] = 13;
+        a[H1] = 14;
+        a[E1] = 12;
+
+        a[A8] = 7;
+        a[H8] = 11;
+        a[E8] = 3;
+
+        return a;
+    }();
+
+    return masks;
+}
 void Board::make_move(Move m) {
     StateInfo st{
         castling_rights,
@@ -208,25 +227,40 @@ void Board::make_move(Move m) {
 
     const Color us = side_to_move;
     const Color them = ~us;
-
     const int from = m.from();
     const int to = m.to();
+    const int flags = m.flags();
 
     const PieceType moving = piece_type_at(from);
 
-    if (m.is_capture()) {
+    if (flags == EP_CAPTURE) {
+        st.captured = PAWN;
+        remove_piece(them, PAWN, us == WHITE ? to - 8 : to + 8);
+    } else if (m.is_capture()) {
         st.captured = piece_type_at(to);
         remove_piece(them, st.captured, to);
     }
 
     remove_piece(us, moving, from);
-    put_piece(us, moving, to);
 
-    ep_square = (m.flags() == DOUBLE_PUSH)
-        ? (from + to) / 2
-        : SQ_NONE;
+    if (m.is_promotion())
+        put_piece(us, PieceType(KNIGHT + m.promo_offset()), to);
+    else
+        put_piece(us, moving, to);
 
-    halfmove_clock = (moving == PAWN || m.is_capture())
+    if (flags == KING_CASTLE) {
+        remove_piece(us, ROOK, us == WHITE ? H1 : H8);
+        put_piece(us, ROOK, us == WHITE ? F1 : F8);
+    } else if (flags == QUEEN_CASTLE) {
+        remove_piece(us, ROOK, us == WHITE ? A1 : A8);
+        put_piece(us, ROOK, us == WHITE ? D1 : D8);
+    }
+
+    castling_rights &= castling_mask()[from] & castling_mask()[to];
+
+    ep_square = flags == DOUBLE_PUSH ? (from + to) / 2 : SQ_NONE;
+
+    halfmove_clock = moving == PAWN || m.is_capture()
         ? 0
         : halfmove_clock + 1;
 
@@ -234,7 +268,6 @@ void Board::make_move(Move m) {
         ++fullmove_number;
 
     side_to_move = them;
-
     history.push_back(st);
 }
 void Board::unmake_move(Move m) {
@@ -245,19 +278,33 @@ void Board::unmake_move(Move m) {
 
     const Color us = side_to_move;
     const Color them = ~us;
-
     const int from = m.from();
     const int to = m.to();
+    const int flags = m.flags();
 
     if (us == BLACK)
         --fullmove_number;
 
-    const PieceType moving = piece_type_at(to);
+    if (m.is_promotion()) {
+        remove_piece(us, PieceType(KNIGHT + m.promo_offset()), to);
+        put_piece(us, PAWN, from);
+    } else {
+        PieceType moving = piece_type_at(to);
+        remove_piece(us, moving, to);
+        put_piece(us, moving, from);
+    }
 
-    remove_piece(us, moving, to);
-    put_piece(us, moving, from);
+    if (flags == KING_CASTLE) {
+        remove_piece(us, ROOK, us == WHITE ? F1 : F8);
+        put_piece(us, ROOK, us == WHITE ? H1 : H8);
+    } else if (flags == QUEEN_CASTLE) {
+        remove_piece(us, ROOK, us == WHITE ? D1 : D8);
+        put_piece(us, ROOK, us == WHITE ? A1 : A8);
+    }
 
-    if (st.captured != NO_PIECE_TYPE)
+    if (flags == EP_CAPTURE)
+        put_piece(them, PAWN, us == WHITE ? to - 8 : to + 8);
+    else if (st.captured != NO_PIECE_TYPE)
         put_piece(them, st.captured, to);
 
     castling_rights = st.castling_rights;

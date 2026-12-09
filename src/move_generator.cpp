@@ -223,6 +223,36 @@ static void generate_pawn_moves(const Board& b, MoveList& ml) {
         }
     }
 }
+static void generate_castling(const Board& b, MoveList& ml) {
+    const Color us = b.side_to_move;
+    const Color them = ~us;
+
+    const int k = us == WHITE ? E1 : E8;
+    const int ks = us == WHITE ? WHITE_OO : BLACK_OO;
+    const int qs = us == WHITE ? WHITE_OOO : BLACK_OOO;
+
+    if (!test_bit(b.pieces[us][KING], k))
+        return;
+
+    if (is_square_attacked(b, k, them))
+        return;
+
+    if ((b.castling_rights & ks) &&
+        test_bit(b.pieces[us][ROOK], k + 3) &&
+        !(b.occupied & (bit(k + 1) | bit(k + 2))) &&
+        !is_square_attacked(b, k + 1, them) &&
+        !is_square_attacked(b, k + 2, them)) {
+        ml.add(Move(k, k + 2, KING_CASTLE));
+    }
+
+    if ((b.castling_rights & qs) &&
+        test_bit(b.pieces[us][ROOK], k - 4) &&
+        !(b.occupied & (bit(k - 1) | bit(k - 2) | bit(k - 3))) &&
+        !is_square_attacked(b, k - 1, them) &&
+        !is_square_attacked(b, k - 2, them)) {
+        ml.add(Move(k, k - 2, QUEEN_CASTLE));
+    }
+}
 void generate_pseudo_legal(const Board& b, MoveList& out) {
     generate_pawn_moves(b, out);
     generate_piece_moves(b, out, KNIGHT);
@@ -230,6 +260,7 @@ void generate_pseudo_legal(const Board& b, MoveList& out) {
     generate_piece_moves(b, out, ROOK);
     generate_piece_moves(b, out, QUEEN);
     generate_piece_moves(b, out, KING);
+    generate_castling(b, out);
 }
 bool is_square_attacked(const Board& b, int sq, Color by) {
     if (pawn_attacks(~by, sq) & b.pieces[by][PAWN])
