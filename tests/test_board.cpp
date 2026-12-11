@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include "bitboard.h"
 #include "board.h"
+#include "move_generator.h"
 
 TEST(BitboardTest, SetClearTest) {
     Bitboard b = 0;
@@ -322,4 +323,176 @@ TEST(MakeUnmakeTest, QuietSequenceRestoresBoard) {
     EXPECT_TRUE(b.history.empty());
     EXPECT_EQ(b.fullmove_number, 1);
     EXPECT_EQ(b.halfmove_clock, 0);
+}
+TEST(Fen, RoundTrips) {
+    const std::string fens[] = {
+        START_FEN,
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+        "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
+        "4k3/8/8/8/8/8/8/4K3 b - - 17 42"
+    };
+
+    for (const std::string& fen : fens) {
+        Board b;
+
+        ASSERT_TRUE(b.set_fen(fen)) << fen;
+
+        EXPECT_EQ(b.to_fen(), fen);
+        EXPECT_TRUE(b.is_consistent());
+        EXPECT_TRUE(b.history.empty());
+    }
+}
+TEST(Fen, StartPosition) {
+    Board b;
+
+    ASSERT_TRUE(b.set_fen(START_FEN));
+
+    EXPECT_EQ(popcount(b.occupied), 32);
+    EXPECT_EQ(b.by_color[WHITE], RANK_1 | RANK_2);
+    EXPECT_EQ(b.by_color[BLACK], RANK_7 | RANK_8);
+
+    EXPECT_EQ(b.pieces[WHITE][PAWN], RANK_2);
+    EXPECT_EQ(b.pieces[BLACK][PAWN], RANK_7);
+
+    EXPECT_EQ(b.pieces[WHITE][KING], bit(E1));
+    EXPECT_EQ(b.pieces[BLACK][KING], bit(E8));
+
+    EXPECT_EQ(b.castling_rights, ALL_CASTLING);
+    EXPECT_EQ(b.side_to_move, WHITE);
+    EXPECT_EQ(b.ep_square, SQ_NONE);
+    EXPECT_EQ(b.halfmove_clock, 0);
+    EXPECT_EQ(b.fullmove_number, 1);
+
+    Board start;
+    start.set_start_position();
+
+    EXPECT_TRUE(same_position(b, start));
+    EXPECT_TRUE(b.is_consistent());
+}
+TEST(Fen, ReferenceMoveCounts) {
+    const std::string fens[] = {
+        START_FEN,
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"
+    };
+
+    const int expected[] = {20, 48, 14};
+
+    init_attacks();
+
+    for (int i = 0; i < 3; ++i) {
+        Board b;
+
+        ASSERT_TRUE(b.set_fen(fens[i]));
+
+        Board original = b;
+
+        MoveList ml;
+        generate_legal(b, ml);
+
+        EXPECT_EQ(ml.count, expected[i]) << fens[i];
+        EXPECT_TRUE(same_position(b, original));
+        EXPECT_TRUE(b.history.empty());
+    }
+}
+TEST(Fen, EnPassant) {
+    Board b;
+
+    ASSERT_TRUE(b.set_fen(
+        "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3"
+    ));
+
+    EXPECT_EQ(b.ep_square, F6);
+    EXPECT_EQ(b.fullmove_number, 3);
+
+    init_attacks();
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    bool found = false;
+
+    for (Move m : ml) {
+        if (m == Move(E5, F6, EP_CAPTURE))
+            found = true;
+    }
+
+    EXPECT_TRUE(found);
+}
+TEST(Fen, OptionalClocks) {
+    Board b;
+
+    ASSERT_TRUE(b.set_fen(
+        "4k3/8/8/8/8/8/8/4K3 w - -"
+    ));
+
+    EXPECT_EQ(b.halfmove_clock, 0);
+    EXPECT_EQ(b.fullmove_number, 1);
+
+    EXPECT_EQ(
+        b.to_fen(),
+        "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+    );
+
+    ASSERT_TRUE(b.set_fen(
+        "4k3/8/8/8/8/8/8/4K3 b - - 15"
+    ));
+
+    EXPECT_EQ(b.halfmove_clock, 15);
+    EXPECT_EQ(b.fullmove_number, 1);
+}
+TEST(Fen, RejectsInvalid) {
+    const std::string invalid[] = {
+        "",
+        "8/8/8/8/8/8/8/8 w - - 0 1",
+        "4k3/8/8/8/8/8/8/4K2 w - - 0 1",
+        "4k3/9/8/8/8/8/8/4K3 w - - 0 1",
+        "4k3/8/8/8/8/8/8/4K3 x - - 0 1",
+        "4k3/8/8/8/8/8/8/4K3 w Kz - 0 1",
+        "4k3/8/8/8/8/8/8/8/4K3 w - - 0 1",
+        "4k3/8/8/8/8/8/8/4K3 w - z9 0 1",
+        "4k3/8/8/8/8/8/8/4K3 w - e4 0 1",
+        "4k3/8/8/8/8/8/8/4K3 w - - -1 1",
+        "4k3/8/8/8/8/8/8/4K3 w - - 0 0",
+        "4k3/8/8/8/8/8/8/4K3 w - - abc 1",
+        "4k3/8/8/8/8/8/8/4K3 w - - 0 1 extra",
+        "4k3/8/8/8/8/8/8/3KK3 w - - 0 1",
+        "4k3/8/8/8/8/8/8/3XK3 w - - 0 1",
+        "4k3/8/8/8/8/8/8/4K3 w KK - 0 1"
+    };
+
+    for (const std::string& fen : invalid) {
+        Board b;
+        b.set_start_position();
+        b.make_move(Move(E2, E4, DOUBLE_PUSH));
+
+        EXPECT_FALSE(b.set_fen(fen)) << fen;
+
+        Board empty;
+
+        EXPECT_TRUE(same_position(b, empty));
+        EXPECT_TRUE(b.history.empty());
+        EXPECT_TRUE(b.is_consistent());
+    }
+}
+TEST(Fen, ReloadClearsHistory) {
+    Board b;
+    b.set_start_position();
+
+    b.make_move(Move(E2, E4, DOUBLE_PUSH));
+
+    ASSERT_FALSE(b.history.empty());
+
+    EXPECT_EQ(
+        b.to_fen(),
+        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+    );
+
+    ASSERT_TRUE(b.set_fen(START_FEN));
+
+    EXPECT_TRUE(b.history.empty());
+    EXPECT_EQ(b.ep_square, SQ_NONE);
+    EXPECT_EQ(b.to_fen(), START_FEN);
+    EXPECT_TRUE(b.is_consistent());
 }

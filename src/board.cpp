@@ -1,6 +1,10 @@
 #include "board.h"
 #include "move.h"
 #include <array>
+#include <sstream>
+#include <cctype>
+#include <charconv>
+#include <system_error>
 
 Board::Board() {
     clear();
@@ -59,25 +63,7 @@ Color Board::color_at(int sq) const {
     return (by_color[WHITE] & bit(sq)) ? WHITE : BLACK;
 }
 void Board::set_start_position() {
-    clear();
-
-    const PieceType back[8] = {
-        ROOK, KNIGHT, BISHOP, QUEEN,
-        KING, BISHOP, KNIGHT, ROOK
-    };
-
-    for (int f = 0; f < 8; ++f) {
-        put_piece(WHITE, back[f], make_square(f, 0));
-        put_piece(WHITE, PAWN, make_square(f, 1));
-        put_piece(BLACK, PAWN, make_square(f, 6));
-        put_piece(BLACK, back[f], make_square(f, 7));
-    }
-
-    side_to_move = WHITE;
-    castling_rights = ALL_CASTLING;
-    ep_square = SQ_NONE;
-    halfmove_clock = 0;
-    fullmove_number = 1;
+    set_fen(START_FEN);
 }
 bool Board::is_consistent() const {
     Bitboard white = 0;
@@ -330,4 +316,209 @@ bool same_position(const Board& a, const Board& b) {
         && a.halfmove_clock == b.halfmove_clock
         && a.fullmove_number == b.fullmove_number
         && a.hash == b.hash;
+}
+static bool parse_fen_number(const std::string& token, int& value) {
+    if (token.empty() ||
+        token.find_first_not_of("0123456789") != std::string::npos)
+        return false;
+
+    const char* first = token.data();
+    const char* last = first + token.size();
+
+    auto result = std::from_chars(first, last, value);
+
+    return result.ec == std::errc{} && result.ptr == last;
+}
+bool Board::set_fen(const std::string& fen) {
+    clear();
+
+    auto fail = [this]() {
+        clear();
+        return false;
+    };
+
+    std::istringstream ss(fen);
+
+    std::string placement, side, castle, ep;
+
+    if (!(ss >> placement >> side >> castle >> ep))
+        return fail();
+
+    int hm = 0;
+    int fm = 1;
+
+    std::string token;
+
+    if (ss >> token) {
+        if (!parse_fen_number(token, hm))
+            return fail();
+
+        if (ss >> token) {
+            if (!parse_fen_number(token, fm) || fm < 1)
+                return fail();
+
+            if (ss >> token)
+                return fail();
+        }
+    }
+
+    int rank = 7;
+    int file = 0;
+
+    for (char ch : placement) {
+        if (ch == '/') {
+            if (file != 8 || rank == 0)
+                return fail();
+
+            --rank;
+            file = 0;
+        } else if (ch >= '1' && ch <= '8') {
+            file += ch - '0';
+
+            if (file > 8)
+                return fail();
+        } else {
+            if (file >= 8)
+                return fail();
+
+            unsigned char letter = static_cast<unsigned char>(ch);
+
+            Color col = std::isupper(letter) ? WHITE : BLACK;
+            PieceType pt;
+
+            switch (std::tolower(letter)) {
+                case 'p': pt = PAWN; break;
+                case 'n': pt = KNIGHT; break;
+                case 'b': pt = BISHOP; break;
+                case 'r': pt = ROOK; break;
+                case 'q': pt = QUEEN; break;
+                case 'k': pt = KING; break;
+                default: return fail();
+            }
+
+            put_piece(col, pt, make_square(file, rank));
+
+            ++file;
+        }
+    }
+
+    if (rank != 0 || file != 8)
+        return fail();
+
+    if (popcount(pieces[WHITE][KING]) != 1 ||
+        popcount(pieces[BLACK][KING]) != 1)
+        return fail();
+
+    if (side == "w")
+        side_to_move = WHITE;
+    else if (side == "b")
+        side_to_move = BLACK;
+    else
+        return fail();
+
+    castling_rights = 0;
+
+    if (castle != "-") {
+        for (char ch : castle) {
+            int right;
+
+            switch (ch) {
+                case 'K': right = WHITE_OO; break;
+                case 'Q': right = WHITE_OOO; break;
+                case 'k': right = BLACK_OO; break;
+                case 'q': right = BLACK_OOO; break;
+                default: return fail();
+            }
+
+            if (castling_rights & right)
+                return fail();
+
+            castling_rights |= right;
+        }
+    }
+
+    ep_square = SQ_NONE;
+
+    if (ep != "-") {
+        ep_square = parse_square(ep);
+
+        if (ep_square == SQ_NONE)
+            return fail();
+
+        int expected_rank = side_to_move == WHITE ? 5 : 2;
+
+        if (rank_of(ep_square) != expected_rank ||
+            test_bit(occupied, ep_square))
+            return fail();
+    }
+
+    halfmove_clock = hm;
+    fullmove_number = fm;
+
+    return true;
+}
+std::string Board::to_fen() const {
+    std::string fen;
+
+    const char* white_pieces = "PNBRQK";
+    const char* black_pieces = "pnbrqk";
+
+    for (int rank = 7; rank >= 0; --rank) {
+        int empty = 0;
+
+        for (int file = 0; file < 8; ++file) {
+            int sq = make_square(file, rank);
+            PieceType pt = piece_type_at(sq);
+
+            if (pt == NO_PIECE_TYPE) {
+                ++empty;
+            } else {
+                if (empty > 0) {
+                    fen += char('0' + empty);
+                    empty = 0;
+                }
+
+                Color col = color_at(sq);
+
+                fen += col == WHITE
+                    ? white_pieces[pt]
+                    : black_pieces[pt];
+            }
+        }
+
+        if (empty > 0)
+            fen += char('0' + empty);
+
+        if (rank > 0)
+            fen += '/';
+    }
+
+    fen += side_to_move == WHITE ? " w " : " b ";
+
+    if (castling_rights == 0) {
+        fen += '-';
+    } else {
+        if (castling_rights & WHITE_OO)
+            fen += 'K';
+
+        if (castling_rights & WHITE_OOO)
+            fen += 'Q';
+
+        if (castling_rights & BLACK_OO)
+            fen += 'k';
+
+        if (castling_rights & BLACK_OOO)
+            fen += 'q';
+    }
+
+    fen += ' ';
+    fen += ep_square == SQ_NONE ? "-" : square_name(ep_square);
+
+    fen += ' ';
+    fen += std::to_string(halfmove_clock);
+
+    fen += ' ';
+    fen += std::to_string(fullmove_number);
+
+    return fen;
 }

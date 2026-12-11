@@ -76,5 +76,9 @@ public:
 
     bool is_consistent() const;
     std::string to_string() const;
+    bool set_fen(const std::string& fen);
+    std::string to_fen() const;
 };
 bool same_position(const Board& a, const Board& b);
+inline const std::string START_FEN =
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
