@@ -1,6 +1,8 @@
 #pragma once
 
 #include "board.h"
+#include <cstdint>
+#include <iosfwd>
 
 extern Bitboard KnightAttacks[64];
 extern Bitboard KingAttacks[64];
@@ -31,3 +33,7 @@ void generate_legal(Board& b, MoveList& out);
 bool has_legal_moves(Board& b);
 bool is_checkmate(Board& b);
 bool is_stalemate(Board& b);
+std::uint64_t perft(Board& b, int depth);
+
+std::uint64_t perft_divide(
+    Board& b, int depth, std::ostream& out);

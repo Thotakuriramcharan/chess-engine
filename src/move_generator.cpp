@@ -1,4 +1,6 @@
 #include "move_generator.h"
+#include <ostream>
+#include <stdexcept>
 
 Bitboard KnightAttacks[64];
 Bitboard KingAttacks[64];
@@ -321,4 +323,61 @@ bool is_checkmate(Board& b) {
 bool is_stalemate(Board& b) {
     return !in_check(b, b.side_to_move)
         && !has_legal_moves(b);
+}
+std::uint64_t perft(Board& b, int depth) {
+    if (depth < 0)
+        throw std::invalid_argument("Negative perft depth");
+
+    if (depth == 0)
+        return 1;
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    if (depth == 1)
+        return ml.count;
+
+    std::uint64_t nodes = 0;
+
+    for (Move m : ml) {
+        b.make_move(m);
+
+        nodes += perft(b, depth - 1);
+
+        b.unmake_move(m);
+    }
+
+    return nodes;
+}
+std::uint64_t perft_divide(
+    Board& b, int depth, std::ostream& out) {
+
+    if (depth < 0)
+        throw std::invalid_argument("Negative perft depth");
+
+    if (depth == 0) {
+        out << "Nodes searched: 1\n";
+        return 1;
+    }
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    std::uint64_t total = 0;
+
+    for (Move m : ml) {
+        b.make_move(m);
+
+        std::uint64_t n = perft(b, depth - 1);
+
+        b.unmake_move(m);
+
+        out << m.to_uci() << ": " << n << '\n';
+
+        total += n;
+    }
+
+    out << "\nNodes searched: " << total << '\n';
+
+    return total;
 }
