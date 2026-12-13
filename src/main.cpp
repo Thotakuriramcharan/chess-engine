@@ -5,13 +5,17 @@
 
 #include "board.h"
 #include "move_generator.h"
+#include "search.h"
 
 int main(int argc, char** argv) {
     init_attacks();
 
-    if (argc > 1 && std::string(argv[1]) == "perft") {
+    if (argc > 1 &&
+        (std::string(argv[1]) == "perft" ||
+         std::string(argv[1]) == "search")) {
+
         if (argc < 4) {
-            std::cerr << "Usage: chess_engine perft DEPTH FEN\n";
+            std::cerr << "Usage: chess_engine perft|search DEPTH FEN\n";
             return 1;
         }
 
@@ -25,7 +29,7 @@ int main(int argc, char** argv) {
 
         if (result.ec != std::errc{} ||
             result.ptr != last || depth < 0) {
-            std::cerr << "Invalid perft depth\n";
+            std::cerr << "Invalid depth\n";
             return 1;
         }
 
@@ -41,7 +45,29 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        perft_divide(b, depth, std::cout);
+        if (std::string(argv[1]) == "perft") {
+            perft_divide(b, depth, std::cout);
+        } else {
+            SearchResult r = search(b, depth);
+
+            std::cout << "Best move: "
+                      << r.best_move.to_uci() << '\n';
+
+            std::cout << "Score: "
+                      << r.score << '\n';
+
+            std::cout << "Depth: "
+                      << r.depth << '\n';
+
+            std::cout << "Nodes searched: "
+                      << r.nodes << '\n';
+
+            std::cout << "Time (ms): "
+                      << r.time_ms << '\n';
+
+            std::cout << "NPS: "
+                      << r.nps << '\n';
+        }
 
         return 0;
     }

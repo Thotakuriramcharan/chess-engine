@@ -1,1 +1,97 @@
 #include "search.h"
+#include "evaluation.h"
+#include "move_generator.h"
+
+#include <chrono>
+
+struct SearchStats {
+    std::uint64_t nodes = 0;
+};
+
+static int negamax(
+    Board& b, int depth, int ply, SearchStats& st) {
+
+    ++st.nodes;
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    if (ml.count == 0)
+        return in_check(b, b.side_to_move)
+            ? -MATE + ply
+            : 0;
+
+    if (depth == 0)
+        return evaluate(b);
+
+    int best = -INF;
+
+    for (Move m : ml) {
+        b.make_move(m);
+
+        int score = -negamax(
+            b, depth - 1, ply + 1, st
+        );
+
+        b.unmake_move(m);
+
+        if (score > best)
+            best = score;
+    }
+
+    return best;
+}
+SearchResult search(Board& b, int depth) {
+    using clock = std::chrono::steady_clock;
+
+    auto t0 = clock::now();
+
+    if (depth < 1)
+        depth = 1;
+
+    SearchStats st;
+
+    SearchResult r;
+    r.depth = depth;
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    int best = -INF;
+
+    for (Move m : ml) {
+        b.make_move(m);
+
+        int score = -negamax(
+            b, depth - 1, 1, st
+        );
+
+        b.unmake_move(m);
+
+        if (score > best) {
+            best = score;
+            r.best_move = m;
+        }
+    }
+
+    if (ml.count == 0)
+        best = in_check(b, b.side_to_move)
+            ? -MATE
+            : 0;
+
+    r.score = best;
+    r.nodes = st.nodes + 1;
+
+    auto t1 = clock::now();
+
+    r.time_ms =
+        std::chrono::duration<double, std::milli>(
+            t1 - t0
+        ).count();
+
+    r.nps = r.time_ms > 0
+        ? r.nodes / (r.time_ms / 1000.0)
+        : 0.0;
+
+    return r;
+}
