@@ -54,3 +54,58 @@ All 97 automated tests passed, including five alpha-beta-specific tests covering
 The engine preserves the original board state after search.
 
 Move ordering and transposition tables are not yet implemented.
+## Captures-First Move Ordering
+
+Move ordering uses `std::stable_partition` to prioritize capturing moves while preserving relative order within the capture and non-capture groups.
+
+Ordering can be enabled or disabled independently of alpha-beta pruning. Plain Negamax retains its original move order.
+
+### Depth-4 Node Comparison
+
+| Position | Unordered Nodes | Ordered Nodes | Reduction |
+|---|---:|---:|---:|
+| Start Position | 28,778 | 25,180 | 12.50% |
+| Kiwipete | 101,678 | 17,841 | 82.45% |
+| Position 3 | 2,164 | 1,420 | 34.38% |
+| Position 4 | 51,028 | 8,676 | 83.00% |
+| Position 5 | 56,481 | 5,818 | 89.70% |
+| Position 6 | 138,689 | 22,614 | 83.69% |
+| Total | 378,818 | 81,549 | 78.47% |
+
+### Execution Time Comparison
+
+| Position | Unordered (ms) | Ordered (ms) | Speedup |
+|---|---:|---:|---:|
+| Start Position | 37.9628 | 45.3395 | 0.84x |
+| Kiwipete | 271.466 | 27.7692 | 9.78x |
+| Position 3 | 1.3947 | 0.8575 | 1.63x |
+| Position 4 | 55.7851 | 9.8064 | 5.69x |
+| Position 5 | 65.6051 | 11.5014 | 5.70x |
+| Position 6 | 148.765 | 26.8765 | 5.54x |
+
+The combined node count decreased by 78.47%, with approximately 4.76x combined execution speedup in this benchmark batch.
+
+### Search Correctness
+
+| Position | Best Move | Score (cp) |
+|---|---|---:|
+| Start Position | b1c3 | 0 |
+| Kiwipete | e2a6 | 50 |
+| Position 3 | b4f4 | 10 |
+| Position 4 | g1h1 | -615 |
+| Position 5 | d7c8q | 275 |
+| Position 6 | c3d5 | -110 |
+
+Both configurations returned identical scores and best moves across all six benchmark positions. In general, equally scored moves may be selected differently because of ordering.
+
+### Observations
+
+Captures-first ordering reduces search effort significantly in tactical positions. The starting position showed a smaller node reduction and increased execution time in this run.
+
+Execution times are single-run measurements and may vary with system load. Captures-first ordering does not guarantee improved performance in every position.
+
+### Validation
+
+All 104 automated tests passed, including seven move-ordering tests covering score equivalence, tactical node reduction, stable partitioning, empty lists, capture classification and idempotence.
+
+No additional move-ordering heuristics are implemented.
