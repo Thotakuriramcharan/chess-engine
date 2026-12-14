@@ -1,13 +1,19 @@
 #include "search.h"
 #include "evaluation.h"
 #include "move_generator.h"
-
+#include <algorithm>
 #include <chrono>
 
 struct SearchStats {
     std::uint64_t nodes = 0;
 };
-
+static void order_moves(MoveList& ml) {
+    std::stable_partition(
+        ml.begin(),
+        ml.end(),
+        [](Move m) { return m.is_capture(); }
+    );
+}
 static int negamax(
     Board& b, int depth, int ply, SearchStats& st) {
 
@@ -43,22 +49,27 @@ static int negamax(
 }
 static int alphabeta(
     Board& b, int depth, int alpha,
-    int beta, int ply, SearchStats& st) {
+    int beta, int ply, SearchStats& st,
+    const SearchOptions& opt) {
 
     ++st.nodes;
 
     MoveList ml;
     generate_legal(b, ml);
-
+    if (opt.alpha_beta && opt.move_ordering)
+    order_moves(ml);
     if (ml.count == 0)
         return in_check(b, b.side_to_move)
             ? -MATE + ply
             : 0;
 
     if (depth == 0)
-        return evaluate(b);
+    return evaluate(b);
 
-    int best = -INF;
+if (opt.move_ordering)
+    order_moves(ml);
+
+int best = -INF;
 
     for (Move m : ml) {
         b.make_move(m);
@@ -66,7 +77,7 @@ static int alphabeta(
         int score = -alphabeta(
             b, depth - 1,
             -beta, -alpha,
-            ply + 1, st
+            ply + 1, st, opt
         );
 
         b.unmake_move(m);
@@ -110,14 +121,14 @@ int best = -INF;
     b.make_move(m);
 
     int score = opt.alpha_beta
-        ? -alphabeta(
-            b, depth - 1,
-            -beta, -alpha,
-            1, st
-        )
-        : -negamax(
-            b, depth - 1, 1, st
-        );
+    ? -alphabeta(
+        b, depth - 1,
+        -beta, -alpha,
+        1, st, opt
+    )
+    : -negamax(
+        b, depth - 1, 1, st
+    );
 
     b.unmake_move(m);
 

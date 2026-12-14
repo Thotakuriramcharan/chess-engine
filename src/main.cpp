@@ -13,11 +13,12 @@ int main(int argc, char** argv) {
         std::string command = argv[1];
 
         if (command == "perft" ||
-            command == "search" ||
-            command == "search-plain") {
+    command == "search" ||
+    command == "search-plain" ||
+    command == "search-unordered") {
 
             if (argc < 4) {
-                std::cerr << "Usage: chess_engine perft|search|search-plain DEPTH FEN\n";
+                std::cerr << "Usage: chess_engine perft|search|search-plain|search-unordered DEPTH FEN\n";
                 return 1;
             }
 
@@ -51,13 +52,16 @@ int main(int argc, char** argv) {
                 perft_divide(b, depth, std::cout);
             } else {
                 SearchOptions opt;
-                opt.alpha_beta = command != "search-plain";
+opt.alpha_beta = command != "search-plain";
+opt.move_ordering = command == "search";
 
                 SearchResult r = search(b, depth, opt);
 
                 std::cout << "Algorithm: "
                           << (opt.alpha_beta ? "Alpha-beta" : "Negamax") << '\n';
-
+                std::cout << "Move ordering: "
+          << (opt.alpha_beta && opt.move_ordering
+              ? "Enabled" : "Disabled") << '\n';
                 std::cout << "Best move: " << r.best_move.to_uci() << '\n';
                 std::cout << "Score: " << r.score << '\n';
                 std::cout << "Depth: " << r.depth << '\n';

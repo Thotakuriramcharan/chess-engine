@@ -9,6 +9,7 @@ constexpr int MATE_BOUND = MATE - 256;
 
 struct SearchOptions {
     bool alpha_beta = true;
+    bool move_ordering = true;
 };
 
 struct SearchResult {

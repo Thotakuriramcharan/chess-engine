@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-
+#include <algorithm>
 #include "board.h"
 #include "move_generator.h"
 #include "search.h"
@@ -173,7 +173,10 @@ TEST(AlphaBeta, SameResultAsNegamax) {
     };
 
     SearchOptions plain;
-    plain.alpha_beta = false;
+plain.alpha_beta = false;
+
+SearchOptions unordered;
+unordered.move_ordering = false;
 
     for (const char* fen : fens) {
         Board a, b;
@@ -185,7 +188,7 @@ TEST(AlphaBeta, SameResultAsNegamax) {
 
         for (int depth = 1; depth <= 3; ++depth) {
             SearchResult nm = search(a, depth, plain);
-            SearchResult ab = search(b, depth);
+            SearchResult ab = search(b, depth, unordered);
 
             EXPECT_EQ(nm.score, ab.score)
                 << fen << " Depth: " << depth;
@@ -210,8 +213,11 @@ TEST(AlphaBeta, ReducesNodesAtDepthFour) {
     SearchOptions plain;
     plain.alpha_beta = false;
 
+    SearchOptions unordered;
+    unordered.move_ordering = false;
+
     SearchResult nm = search(b, 4, plain);
-    SearchResult ab = search(b, 4);
+    SearchResult ab = search(b, 4, unordered);
 
     EXPECT_EQ(nm.nodes, 206604ULL);
     EXPECT_EQ(ab.score, nm.score);
@@ -286,4 +292,176 @@ TEST(AlphaBeta, DeeperEndgameEquivalence) {
     EXPECT_TRUE(same_position(b, original));
     EXPECT_TRUE(b.is_consistent());
     EXPECT_TRUE(b.history.empty());
+}
+TEST(Ordering, SameScoreAcrossPositions) {
+    init_attacks();
+
+    const char* fens[] = {
+        START_FEN.c_str(),
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+        "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+        "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+        "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+        "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1",
+        "4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1",
+        "3rk3/8/8/8/3Q4/8/8/4K3 b - - 0 1",
+        "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"
+    };
+
+    SearchOptions off;
+    off.move_ordering = false;
+
+    for (const char* fen : fens) {
+        Board b;
+
+        ASSERT_TRUE(b.set_fen(fen));
+
+        Board original = b;
+
+        for (int depth = 1; depth <= 4; ++depth) {
+            SearchResult unordered = search(b, depth, off);
+
+            EXPECT_TRUE(same_position(b, original));
+            EXPECT_TRUE(b.history.empty());
+
+            SearchResult ordered = search(b, depth);
+
+            EXPECT_EQ(ordered.score, unordered.score)
+                << fen << " Depth: " << depth;
+
+            EXPECT_TRUE(same_position(b, original));
+            EXPECT_TRUE(b.is_consistent());
+            EXPECT_TRUE(b.history.empty());
+        }
+    }
+}
+TEST(Ordering, SameScoreFewerNodesOnTactics) {
+    init_attacks();
+
+    Board b;
+
+    ASSERT_TRUE(b.set_fen(
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
+    ));
+
+    Board original = b;
+
+    SearchOptions off;
+    off.move_ordering = false;
+
+    SearchResult unordered = search(b, 4, off);
+    SearchResult ordered = search(b, 4);
+
+    EXPECT_EQ(ordered.score, unordered.score);
+    EXPECT_LT(ordered.nodes, unordered.nodes);
+
+    EXPECT_TRUE(same_position(b, original));
+    EXPECT_TRUE(b.is_consistent());
+    EXPECT_TRUE(b.history.empty());
+}
+TEST(Ordering, CapturesAreFirst) {
+    MoveList ml;
+
+    Move q1(E2, E3, QUIET);
+    Move c1(D4, E5, CAPTURE);
+    Move q2(A2, A3, QUIET);
+    Move c2(C4, D5, CAPTURE);
+    Move q3(G1, F3, QUIET);
+
+    ml.add(q1);
+    ml.add(c1);
+    ml.add(q2);
+    ml.add(c2);
+    ml.add(q3);
+
+    std::stable_partition(
+        ml.begin(), ml.end(),
+        [](Move m) { return m.is_capture(); }
+    );
+
+    ASSERT_EQ(ml.count, 5);
+
+    EXPECT_EQ(ml.moves[0], c1);
+    EXPECT_EQ(ml.moves[1], c2);
+    EXPECT_EQ(ml.moves[2], q1);
+    EXPECT_EQ(ml.moves[3], q2);
+    EXPECT_EQ(ml.moves[4], q3);
+}
+TEST(Ordering, EmptyMoveList) {
+    MoveList ml;
+
+    std::stable_partition(
+        ml.begin(), ml.end(),
+        [](Move m) { return m.is_capture(); }
+    );
+
+    EXPECT_EQ(ml.count, 0);
+}
+TEST(Ordering, NoCapturesPreservesOrder) {
+    MoveList ml;
+
+    ml.add(Move(E2, E3, QUIET));
+    ml.add(Move(A2, A4, DOUBLE_PUSH));
+    ml.add(Move(G1, F3, QUIET));
+
+    MoveList original = ml;
+
+    std::stable_partition(
+        ml.begin(), ml.end(),
+        [](Move m) { return m.is_capture(); }
+    );
+
+    ASSERT_EQ(ml.count, original.count);
+
+    for (int i = 0; i < ml.count; ++i)
+        EXPECT_EQ(ml.moves[i], original.moves[i]);
+}
+TEST(Ordering, AllCapturesPreserveOrder) {
+    MoveList ml;
+
+    ml.add(Move(D4, E5, CAPTURE));
+    ml.add(Move(E5, D6, EP_CAPTURE));
+    ml.add(Move(G7, H8, PROMO_CAP_Q));
+
+    MoveList original = ml;
+
+    std::stable_partition(
+        ml.begin(), ml.end(),
+        [](Move m) { return m.is_capture(); }
+    );
+
+    ASSERT_EQ(ml.count, original.count);
+
+    for (int i = 0; i < ml.count; ++i) {
+        EXPECT_TRUE(ml.moves[i].is_capture());
+        EXPECT_EQ(ml.moves[i], original.moves[i]);
+    }
+}
+TEST(Ordering, RepeatedOrderingIsIdempotent) {
+    MoveList ml;
+
+    ml.add(Move(E2, E3, QUIET));
+    ml.add(Move(D4, E5, CAPTURE));
+    ml.add(Move(A2, A3, QUIET));
+    ml.add(Move(G7, H8, PROMO_CAP_Q));
+
+    auto predicate = [](Move m) {
+        return m.is_capture();
+    };
+
+    std::stable_partition(
+        ml.begin(), ml.end(), predicate
+    );
+
+    MoveList once = ml;
+
+    std::stable_partition(
+        ml.begin(), ml.end(), predicate
+    );
+
+    ASSERT_EQ(ml.count, once.count);
+
+    for (int i = 0; i < ml.count; ++i)
+        EXPECT_EQ(ml.moves[i], once.moves[i]);
 }
