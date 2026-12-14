@@ -7,6 +7,10 @@ constexpr int INF = 32000;
 constexpr int MATE = 30000;
 constexpr int MATE_BOUND = MATE - 256;
 
+struct SearchOptions {
+    bool alpha_beta = true;
+};
+
 struct SearchResult {
     Move best_move{};
     int score = 0;
@@ -16,4 +20,8 @@ struct SearchResult {
     double nps = 0.0;
 };
 
-SearchResult search(Board& b, int depth);
+SearchResult search(
+    Board& b,
+    int depth,
+    const SearchOptions& opt = SearchOptions()
+);

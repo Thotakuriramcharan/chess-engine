@@ -41,7 +41,52 @@ static int negamax(
 
     return best;
 }
-SearchResult search(Board& b, int depth) {
+static int alphabeta(
+    Board& b, int depth, int alpha,
+    int beta, int ply, SearchStats& st) {
+
+    ++st.nodes;
+
+    MoveList ml;
+    generate_legal(b, ml);
+
+    if (ml.count == 0)
+        return in_check(b, b.side_to_move)
+            ? -MATE + ply
+            : 0;
+
+    if (depth == 0)
+        return evaluate(b);
+
+    int best = -INF;
+
+    for (Move m : ml) {
+        b.make_move(m);
+
+        int score = -alphabeta(
+            b, depth - 1,
+            -beta, -alpha,
+            ply + 1, st
+        );
+
+        b.unmake_move(m);
+
+        if (score > best)
+            best = score;
+
+        if (best > alpha)
+            alpha = best;
+
+        if (alpha >= beta)
+            break;
+    }
+
+    return best;
+}
+SearchResult search(
+    Board& b,
+    int depth,
+    const SearchOptions& opt) {
     using clock = std::chrono::steady_clock;
 
     auto t0 = clock::now();
@@ -57,22 +102,33 @@ SearchResult search(Board& b, int depth) {
     MoveList ml;
     generate_legal(b, ml);
 
-    int best = -INF;
+    int alpha = -INF;
+int beta = INF;
+int best = -INF;
 
     for (Move m : ml) {
-        b.make_move(m);
+    b.make_move(m);
 
-        int score = -negamax(
+    int score = opt.alpha_beta
+        ? -alphabeta(
+            b, depth - 1,
+            -beta, -alpha,
+            1, st
+        )
+        : -negamax(
             b, depth - 1, 1, st
         );
 
-        b.unmake_move(m);
+    b.unmake_move(m);
 
-        if (score > best) {
-            best = score;
-            r.best_move = m;
-        }
+    if (score > best) {
+        best = score;
+        r.best_move = m;
     }
+
+    if (best > alpha)
+        alpha = best;
+}
 
     if (ml.count == 0)
         best = in_check(b, b.side_to_move)
