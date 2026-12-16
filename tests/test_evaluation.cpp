@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-
+#include "zobrist.h"
 #include "board.h"
 #include "evaluation.h"
 
@@ -40,6 +40,7 @@ static Board mirror_position(const Board& b) {
     mirrored.halfmove_clock = b.halfmove_clock;
     mirrored.fullmove_number = b.fullmove_number;
 
+    mirrored.hash = zobrist::compute(mirrored);
     return mirrored;
 }
 TEST(Eval, StartPositionIsZero) {

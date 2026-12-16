@@ -5,7 +5,7 @@
 #include <cctype>
 #include <charconv>
 #include <system_error>
-
+#include "zobrist.h"
 Board::Board() {
     clear();
 }
@@ -454,7 +454,7 @@ bool Board::set_fen(const std::string& fen) {
 
     halfmove_clock = hm;
     fullmove_number = fm;
-
+    hash = zobrist::compute(*this);
     return true;
 }
 std::string Board::to_fen() const {
