@@ -2,7 +2,7 @@
 #include "bitboard.h"
 #include "board.h"
 #include "move_generator.h"
-
+#include "zobrist.h"
 TEST(BitboardTest, SetClearTest) {
     Bitboard b = 0;
     set_bit(b, E4);
@@ -145,7 +145,7 @@ TEST(BoardTest, ClearBoard) {
     EXPECT_EQ(b.ep_square, SQ_NONE);
     EXPECT_EQ(b.halfmove_clock, 0);
     EXPECT_EQ(b.fullmove_number, 1);
-    EXPECT_EQ(b.hash, 0ULL);
+    EXPECT_EQ(b.hash, zobrist::compute(b));
 
     EXPECT_TRUE(b.is_consistent());
 }

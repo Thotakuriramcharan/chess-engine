@@ -109,3 +109,27 @@ Execution times are single-run measurements and may vary with system load. Captu
 All 104 automated tests passed, including seven move-ordering tests covering score equivalence, tactical node reduction, stable partitioning, empty lists, capture classification and idempotence.
 
 No additional move-ordering heuristics are implemented.
+## Incremental Zobrist Hashing
+
+Starting-position perft at depth 5 returned 4,865,609 nodes
+in all three runs.
+
+| Run | Time (s) | NPS |
+|---|---:|---:|
+| 1 | 0.4479518 | 10,861,903 |
+| 2 | 0.2691843 | 18,075,382 |
+| 3 | 0.1963358 | 24,782,077 |
+
+Depth 4 search validation:
+
+| Position | Best move | Score | Nodes |
+|---|---|---:|---:|
+| Start position | b1c3 | 0 | 25,180 |
+| Kiwipete | e2a6 | 50 | 17,841 |
+
+Search results and node counts remain unchanged.
+Timing varies between runs, so these measurements do not
+establish a performance improvement.
+
+All 119 tests passed, including incremental hash validation,
+transpositions and random make/unmake sequences.

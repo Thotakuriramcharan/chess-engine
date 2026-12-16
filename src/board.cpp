@@ -25,7 +25,8 @@ void Board::clear() {
     ep_square = SQ_NONE;
     halfmove_clock = 0;
     fullmove_number = 1;
-    hash = 0;
+    zobrist::init();
+hash = zobrist::castling[0];
     history.clear();
 }
 void Board::put_piece(Color c, PieceType pt, int sq) {
@@ -34,7 +35,10 @@ void Board::put_piece(Color c, PieceType pt, int sq) {
     pieces[c][pt] |= m;
     by_color[c] |= m;
     occupied |= m;
+
+    hash ^= zobrist::piece[c][pt][sq];
 }
+
 
 void Board::remove_piece(Color c, PieceType pt, int sq) {
     Bitboard m = bit(sq);
@@ -42,6 +46,8 @@ void Board::remove_piece(Color c, PieceType pt, int sq) {
     pieces[c][pt] &= ~m;
     by_color[c] &= ~m;
     occupied &= ~m;
+
+    hash ^= zobrist::piece[c][pt][sq];
 }
 PieceType Board::piece_type_at(int sq) const {
     Bitboard m = bit(sq);
@@ -242,7 +248,10 @@ void Board::make_move(Move m) {
         put_piece(us, ROOK, us == WHITE ? D1 : D8);
     }
 
-    castling_rights &= castling_mask()[from] & castling_mask()[to];
+    const int old_castling = castling_rights;
+const int old_ep = ep_square;
+
+castling_rights &= castling_mask()[from] & castling_mask()[to];
 
     ep_square = flags == DOUBLE_PUSH ? (from + to) / 2 : SQ_NONE;
 
@@ -254,7 +263,21 @@ void Board::make_move(Move m) {
         ++fullmove_number;
 
     side_to_move = them;
-    history.push_back(st);
+
+hash ^= zobrist::castling[old_castling];
+hash ^= zobrist::castling[castling_rights];
+
+if (old_ep != SQ_NONE) {
+    hash ^= zobrist::en_passant[old_ep & 7];
+}
+
+if (ep_square != SQ_NONE) {
+    hash ^= zobrist::en_passant[ep_square & 7];
+}
+
+hash ^= zobrist::side;
+
+history.push_back(st);
 }
 void Board::unmake_move(Move m) {
     const StateInfo st = history.back();
