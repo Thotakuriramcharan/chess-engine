@@ -3,9 +3,16 @@
 #include "move_generator.h"
 #include <algorithm>
 #include <chrono>
-
+#include "transposition_table.h"
+#include <optional>
+static constexpr int score_to_tt(int score, int ply);
+static constexpr int score_from_tt(int score, int ply);
 struct SearchStats {
     std::uint64_t nodes = 0;
+    std::uint64_t tt_probes = 0;
+    std::uint64_t tt_hits = 0;
+    std::uint64_t tt_cutoffs = 0;
+    std::optional<TranspositionTable> tt;
 };
 static void order_moves(MoveList& ml) {
     std::stable_partition(
@@ -13,6 +20,15 @@ static void order_moves(MoveList& ml) {
         ml.end(),
         [](Move m) { return m.is_capture(); }
     );
+}
+void order_moves(MoveList& ml, Move tt_move) {
+    order_moves(ml);
+
+    auto it = std::find(ml.begin(), ml.end(), tt_move);
+
+    if (it != ml.end() && it != ml.begin()) {
+        std::rotate(ml.begin(), it, it + 1);
+    }
 }
 static int negamax(
     Board& b, int depth, int ply, SearchStats& st) {
@@ -54,22 +70,53 @@ static int alphabeta(
 
     ++st.nodes;
 
+    const int alpha_orig = alpha;
+    Move tt_move{};
+
+    if (st.tt && depth > 0) {
+        ++st.tt_probes;
+
+        TTEntry entry;
+
+        if (st.tt->probe(b.hash, entry)) {
+            ++st.tt_hits;
+
+            tt_move = entry.move;
+
+            if (entry.depth >= depth) {
+                int score = score_from_tt(entry.score, ply);
+
+                if (entry.bound == BOUND_EXACT ||
+                    (entry.bound == BOUND_LOWER && score >= beta) ||
+                    (entry.bound == BOUND_UPPER && score <= alpha)) {
+
+                    ++st.tt_cutoffs;
+                    return score;
+                }
+            }
+        }
+    }
+
     MoveList ml;
     generate_legal(b, ml);
-    if (opt.alpha_beta && opt.move_ordering)
-    order_moves(ml);
+
     if (ml.count == 0)
         return in_check(b, b.side_to_move)
             ? -MATE + ply
             : 0;
 
     if (depth == 0)
-    return evaluate(b);
+        return evaluate(b);
 
-if (opt.move_ordering)
-    order_moves(ml);
+    if (opt.move_ordering) {
+        if (!tt_move.is_none())
+            order_moves(ml, tt_move);
+        else
+            order_moves(ml);
+    }
 
-int best = -INF;
+    int best = -INF;
+    Move best_move{};
 
     for (Move m : ml) {
         b.make_move(m);
@@ -82,14 +129,35 @@ int best = -INF;
 
         b.unmake_move(m);
 
-        if (score > best)
+        if (score > best) {
             best = score;
+            best_move = m;
+        }
 
         if (best > alpha)
             alpha = best;
 
         if (alpha >= beta)
             break;
+    }
+
+    if (st.tt && depth <= 127) {
+        Bound bound;
+
+        if (best <= alpha_orig)
+            bound = BOUND_UPPER;
+        else if (best >= beta)
+            bound = BOUND_LOWER;
+        else
+            bound = BOUND_EXACT;
+
+        st.tt->store(
+            b.hash,
+            depth,
+            score_to_tt(best, ply),
+            bound,
+            best_move
+        );
     }
 
     return best;
@@ -106,7 +174,8 @@ SearchResult search(
         depth = 1;
 
     SearchStats st;
-
+    if (opt.alpha_beta && opt.use_tt)
+    st.tt.emplace();
     SearchResult r;
     r.depth = depth;
 
@@ -148,7 +217,9 @@ int best = -INF;
 
     r.score = best;
     r.nodes = st.nodes + 1;
-
+    r.tt_probes = st.tt_probes;
+r.tt_hits = st.tt_hits;
+r.tt_cutoffs = st.tt_cutoffs;
     auto t1 = clock::now();
 
     r.time_ms =
@@ -162,3 +233,33 @@ int best = -INF;
 
     return r;
 }
+static constexpr int score_to_tt(int score, int ply) {
+    if (score >= MATE_BOUND)
+        return score + ply;
+
+    if (score <= -MATE_BOUND)
+        return score - ply;
+
+    return score;
+}
+
+static constexpr int score_from_tt(int score, int ply) {
+    if (score >= MATE_BOUND)
+        return score - ply;
+
+    if (score <= -MATE_BOUND)
+        return score + ply;
+
+    return score;
+}
+static_assert(score_to_tt(29993, 4) == 29997);
+static_assert(score_from_tt(29997, 8) == 29989);
+
+static_assert(score_to_tt(-29994, 4) == -29998);
+static_assert(score_from_tt(-29998, 8) == -29990);
+
+static_assert(score_to_tt(500, 4) == 500);
+static_assert(score_from_tt(-500, 8) == -500);
+
+static_assert(score_from_tt(score_to_tt(29993, 4), 4) == 29993);
+static_assert(score_from_tt(score_to_tt(-29994, 4), 4) == -29994);

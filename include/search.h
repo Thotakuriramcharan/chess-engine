@@ -10,6 +10,7 @@ constexpr int MATE_BOUND = MATE - 256;
 struct SearchOptions {
     bool alpha_beta = true;
     bool move_ordering = true;
+    bool use_tt = false;
 };
 
 struct SearchResult {
@@ -19,6 +20,9 @@ struct SearchResult {
     std::uint64_t nodes = 0;
     double time_ms = 0.0;
     double nps = 0.0;
+    std::uint64_t tt_probes = 0;
+    std::uint64_t tt_hits = 0;
+    std::uint64_t tt_cutoffs = 0;
 };
 
 SearchResult search(
@@ -26,3 +30,4 @@ SearchResult search(
     int depth,
     const SearchOptions& opt = SearchOptions()
 );
+void order_moves(MoveList& ml, Move tt_move);

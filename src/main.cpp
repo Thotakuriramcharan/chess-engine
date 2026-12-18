@@ -2,6 +2,7 @@
 #include <string>
 #include <charconv>
 #include <system_error>
+#include <iomanip>
 #include "board.h"
 #include "move_generator.h"
 #include "search.h"
@@ -13,12 +14,15 @@ int main(int argc, char** argv) {
         std::string command = argv[1];
 
         if (command == "perft" ||
-    command == "search" ||
-    command == "search-plain" ||
-    command == "search-unordered") {
+            command == "search" ||
+            command == "search-plain" ||
+            command == "search-unordered" ||
+            command == "search-no-tt") {
 
             if (argc < 4) {
-                std::cerr << "Usage: chess_engine perft|search|search-plain|search-unordered DEPTH FEN\n";
+                std::cerr << "Usage: chess_engine "
+                          << "perft|search|search-plain|"
+                          << "search-unordered|search-no-tt DEPTH FEN\n";
                 return 1;
             }
 
@@ -31,7 +35,9 @@ int main(int argc, char** argv) {
             auto result = std::from_chars(first, last, depth);
 
             if (result.ec != std::errc{} ||
-                result.ptr != last || depth < 0) {
+                result.ptr != last ||
+                depth < 0 ||
+                (command != "perft" && depth == 0)) {
                 std::cerr << "Invalid depth\n";
                 return 1;
             }
@@ -50,30 +56,70 @@ int main(int argc, char** argv) {
 
             if (command == "perft") {
                 perft_divide(b, depth, std::cout);
-            } else {
-                SearchOptions opt;
-opt.alpha_beta = command != "search-plain";
-opt.move_ordering = command == "search";
+                return 0;
+            }
 
-                SearchResult r = search(b, depth, opt);
+            SearchOptions opt;
 
-                std::cout << "Algorithm: "
-                          << (opt.alpha_beta ? "Alpha-beta" : "Negamax") << '\n';
-                std::cout << "Move ordering: "
-          << (opt.alpha_beta && opt.move_ordering
-              ? "Enabled" : "Disabled") << '\n';
-                std::cout << "Best move: " << r.best_move.to_uci() << '\n';
-                std::cout << "Score: " << r.score << '\n';
-                std::cout << "Depth: " << r.depth << '\n';
-                std::cout << "Nodes searched: " << r.nodes << '\n';
-                std::cout << "Time (ms): " << r.time_ms << '\n';
-                std::cout << "NPS: " << r.nps << '\n';
+            opt.alpha_beta = command != "search-plain";
+
+            opt.move_ordering =
+                command == "search" ||
+                command == "search-no-tt";
+
+            opt.use_tt = command == "search";
+
+            SearchResult r = search(b, depth, opt);
+
+            double hit_rate = r.tt_probes > 0
+                ? 100.0 * r.tt_hits / r.tt_probes
+                : 0.0;
+
+            double cutoff_rate = r.tt_probes > 0
+                ? 100.0 * r.tt_cutoffs / r.tt_probes
+                : 0.0;
+
+            std::cout << "Algorithm: "
+                      << (opt.alpha_beta ? "Alpha-beta" : "Negamax")
+                      << '\n';
+
+            std::cout << "Move ordering: "
+                      << (opt.move_ordering ? "Enabled" : "Disabled")
+                      << '\n';
+
+            std::cout << "Transposition table: "
+                      << (opt.use_tt ? "Enabled" : "Disabled")
+                      << '\n';
+
+            std::cout << "Best move: "
+                      << (r.best_move.is_none()
+                          ? "0000" : r.best_move.to_uci())
+                      << '\n';
+
+            std::cout << "Score: " << r.score << '\n';
+            std::cout << "Depth: " << r.depth << '\n';
+            std::cout << "Nodes searched: " << r.nodes << '\n';
+            std::cout << "Time (ms): " << r.time_ms << '\n';
+            std::cout << "NPS: " << r.nps << '\n';
+
+            if (opt.use_tt) {
+                std::cout << "TT probes: " << r.tt_probes << '\n';
+                std::cout << "TT hits: " << r.tt_hits << '\n';
+                std::cout << "TT cutoffs: " << r.tt_cutoffs << '\n';
+
+                std::cout << std::fixed << std::setprecision(2);
+
+                std::cout << "TT hit rate: "
+                          << hit_rate << "%\n";
+
+                std::cout << "TT cutoff rate: "
+                          << cutoff_rate << "%\n";
             }
 
             return 0;
         }
     }
 
-    std::cout << "Chess engine skeleton v0.1\n";
+    std::cout << "Chess engine\n";
     return 0;
 }
