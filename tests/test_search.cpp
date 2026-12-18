@@ -465,3 +465,205 @@ TEST(Ordering, RepeatedOrderingIsIdempotent) {
     for (int i = 0; i < ml.count; ++i)
         EXPECT_EQ(ml.moves[i], once.moves[i]);
 }
+TEST(Ordering, TTQuietMoveFirst) {
+    MoveList ml;
+
+    Move q1(1, 18, QUIET);
+    Move q2(6, 21, QUIET);
+    Move c1(27, 36, CAPTURE);
+    Move c2(28, 35, CAPTURE);
+
+    ml.add(q1);
+    ml.add(c1);
+    ml.add(q2);
+    ml.add(c2);
+
+    order_moves(ml, q2);
+
+    ASSERT_EQ(ml.count, 4);
+    EXPECT_EQ(ml.moves[0], q2);
+    EXPECT_EQ(ml.moves[1], c1);
+    EXPECT_EQ(ml.moves[2], c2);
+    EXPECT_EQ(ml.moves[3], q1);
+}
+TEST(Ordering, TTCaptureMoveFirst) {
+    MoveList ml;
+
+    Move q1(1, 18, QUIET);
+    Move c1(27, 36, CAPTURE);
+    Move c2(28, 35, CAPTURE);
+    Move c3(29, 38, CAPTURE);
+
+    ml.add(q1);
+    ml.add(c1);
+    ml.add(c2);
+    ml.add(c3);
+
+    order_moves(ml, c3);
+
+    ASSERT_EQ(ml.count, 4);
+    EXPECT_EQ(ml.moves[0], c3);
+    EXPECT_EQ(ml.moves[1], c1);
+    EXPECT_EQ(ml.moves[2], c2);
+    EXPECT_EQ(ml.moves[3], q1);
+}
+TEST(Ordering, TTMissingMove) {
+    MoveList ml;
+
+    Move q1(1, 18, QUIET);
+    Move q2(6, 21, QUIET);
+    Move c1(27, 36, CAPTURE);
+    Move missing(12, 28, DOUBLE_PUSH);
+
+    ml.add(q1);
+    ml.add(c1);
+    ml.add(q2);
+
+    order_moves(ml, missing);
+
+    ASSERT_EQ(ml.count, 3);
+    EXPECT_EQ(ml.moves[0], c1);
+    EXPECT_EQ(ml.moves[1], q1);
+    EXPECT_EQ(ml.moves[2], q2);
+}
+TEST(Ordering, TTMoveAlreadyFirst) {
+    MoveList ml;
+
+    Move c1(27, 36, CAPTURE);
+    Move c2(28, 35, CAPTURE);
+    Move q1(1, 18, QUIET);
+
+    ml.add(c1);
+    ml.add(c2);
+    ml.add(q1);
+
+    order_moves(ml, c1);
+
+    ASSERT_EQ(ml.count, 3);
+    EXPECT_EQ(ml.moves[0], c1);
+    EXPECT_EQ(ml.moves[1], c2);
+    EXPECT_EQ(ml.moves[2], q1);
+}
+TEST(Ordering, TTEmptyMoveList) {
+    MoveList ml;
+
+    order_moves(ml, Move(12, 28, DOUBLE_PUSH));
+
+    EXPECT_EQ(ml.count, 0);
+}
+TEST(Ordering, TTOrderingIsIdempotent) {
+    MoveList ml;
+
+    Move q1(1, 18, QUIET);
+    Move q2(6, 21, QUIET);
+    Move c1(27, 36, CAPTURE);
+    Move c2(28, 35, CAPTURE);
+
+    ml.add(q1);
+    ml.add(c1);
+    ml.add(q2);
+    ml.add(c2);
+
+    order_moves(ml, q2);
+
+    MoveList first = ml;
+
+    order_moves(ml, q2);
+
+    ASSERT_EQ(ml.count, first.count);
+
+    for (int i = 0; i < ml.count; ++i) {
+        EXPECT_EQ(ml.moves[i], first.moves[i]);
+    }
+}
+TEST(TTSearch, SameScoreAsAlphaBeta) {
+    Board b;
+    b.set_start_position();
+
+    SearchOptions off;
+    off.use_tt = false;
+
+    SearchOptions on;
+    on.use_tt = true;
+
+    for (int depth = 1; depth <= 4; ++depth) {
+        auto a = search(b, depth, off);
+        auto c = search(b, depth, on);
+
+        EXPECT_EQ(a.score, c.score);
+    }
+}
+TEST(TTSearch, RecordsStatistics) {
+    Board b;
+    b.set_start_position();
+
+    SearchOptions opt;
+    opt.use_tt = true;
+
+    auto r = search(b, 4, opt);
+
+    EXPECT_GT(r.tt_probes, 0ULL);
+    EXPECT_GT(r.tt_hits, 0ULL);
+    EXPECT_GT(r.tt_cutoffs, 0ULL);
+
+    EXPECT_LE(r.tt_hits, r.tt_probes);
+    EXPECT_LE(r.tt_cutoffs, r.tt_hits);
+}
+TEST(TTSearch, ReducesNodes) {
+    Board b;
+    b.set_start_position();
+
+    SearchOptions off;
+    off.use_tt = false;
+
+    SearchOptions on;
+    on.use_tt = true;
+
+    auto a = search(b, 4, off);
+    auto c = search(b, 4, on);
+
+    EXPECT_EQ(a.score, c.score);
+    EXPECT_LT(c.nodes, a.nodes);
+}
+TEST(TTSearch, DisabledStatisticsAreZero) {
+    Board b;
+    b.set_start_position();
+
+    SearchOptions opt;
+    opt.use_tt = false;
+
+    auto r = search(b, 3, opt);
+
+    EXPECT_EQ(r.tt_probes, 0ULL);
+    EXPECT_EQ(r.tt_hits, 0ULL);
+    EXPECT_EQ(r.tt_cutoffs, 0ULL);
+}
+TEST(TTSearch, PreservesBoardState) {
+    Board b;
+    b.set_start_position();
+
+    Board original = b;
+
+    SearchOptions opt;
+    opt.use_tt = true;
+
+    search(b, 4, opt);
+
+    EXPECT_TRUE(same_position(b, original));
+    EXPECT_EQ(b.hash, original.hash);
+}
+TEST(TTSearch, FindsMateInOne) {
+    Board b;
+
+    ASSERT_TRUE(b.set_fen(
+        "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"
+    ));
+
+    SearchOptions opt;
+    opt.use_tt = true;
+
+    auto r = search(b, 4, opt);
+
+    EXPECT_EQ(r.best_move.to_uci(), "a1a8");
+    EXPECT_EQ(r.score, MATE - 1);
+}
