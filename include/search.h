@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include "board.h"
-
+#include "transposition_table.h"
 constexpr int INF = 32000;
 constexpr int MATE = 30000;
 constexpr int MATE_BOUND = MATE - 256;
@@ -11,6 +11,7 @@ struct SearchOptions {
     bool alpha_beta = true;
     bool move_ordering = true;
     bool use_tt = false;
+    TranspositionTable* shared_tt = nullptr;
 };
 
 struct SearchResult {

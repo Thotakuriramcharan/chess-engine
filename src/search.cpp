@@ -12,7 +12,8 @@ struct SearchStats {
     std::uint64_t tt_probes = 0;
     std::uint64_t tt_hits = 0;
     std::uint64_t tt_cutoffs = 0;
-    std::optional<TranspositionTable> tt;
+    std::optional<TranspositionTable> owned_tt;
+    TranspositionTable* tt = nullptr;
 };
 static void order_moves(MoveList& ml) {
     std::stable_partition(
@@ -174,8 +175,14 @@ SearchResult search(
         depth = 1;
 
     SearchStats st;
-    if (opt.alpha_beta && opt.use_tt)
-    st.tt.emplace();
+    if (opt.alpha_beta && opt.use_tt) {
+    if (opt.shared_tt) {
+        st.tt = opt.shared_tt;
+    } else {
+        st.owned_tt.emplace();
+        st.tt = &st.owned_tt.value();
+    }
+}
     SearchResult r;
     r.depth = depth;
 

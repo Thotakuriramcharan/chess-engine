@@ -27,9 +27,10 @@ private:
     TranspositionTable tt_{16};
 
     void cmd_position(std::istringstream& is);
-
+   
     bool apply_move_string(
         Board& b,
         const std::string& s
     );
+    void cmd_go(std::istringstream& is);
 };
