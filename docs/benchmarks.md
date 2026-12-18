@@ -190,3 +190,179 @@ the savings in smaller searches.
 
     chess_engine search-no-tt 5 "<FEN>"
     chess_engine search 5 "<FEN>"
+
+## Fixed-Depth Search Benchmarks
+
+### Benchmark Environment
+
+| Component | Specification |
+|---|---|
+| Processor | AMD Ryzen AI 7 350 |
+| Physical cores | 8 |
+| Logical processors | 16 |
+| Operating system | Windows 11 |
+| Compiler | GCC 16.2.0 (MSYS2) |
+| C++ standard | C++17 |
+| Build system | CMake 4.4.3 + Ninja |
+| Build type | Release |
+| Compiler flags | -O3 -DNDEBUG |
+| Transposition table | 16 MiB |
+| Search depth | 4 |
+| Benchmark positions | 6 |
+| Runs per configuration | 3 |
+
+### Methodology
+
+Four search configurations were evaluated across six reference
+positions at a fixed search depth of four plies.
+
+- Negamax without pruning.
+- Alpha-beta pruning.
+- Alpha-beta with captures-first move ordering.
+- Alpha-beta with move ordering and a transposition table.
+
+Each benchmark was repeated three times with a three-second
+interval between runs. A fresh transposition table was allocated
+for each TT-enabled search to prevent cached results from
+influencing subsequent measurements.
+
+All four configurations returned identical evaluation scores
+across all six positions in every run.
+
+### Running the Benchmark
+
+    cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build build-release --parallel
+    ./build-release/chess_engine --bench 4
+
+### Overall Performance
+
+Each run represents the combined search time across all six
+positions. Speedup is calculated using the median of the three
+combined execution times.
+
+| Configuration | Nodes | Run 1 (ms) | Run 2 (ms) | Run 3 (ms) | Median (ms) | Speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| Negamax | 11,024,491 | 15474.593 | 14717.986 | 12126.954 | 14717.986 | 1.00x |
+| Alpha-beta | 378,818 | 596.205 | 592.154 | 495.221 | 592.154 | 24.85x |
+| + Ordering | 81,549 | 114.731 | 147.703 | 111.286 | 114.731 | 128.28x |
+| + TT | 75,522 | 107.202 | 115.865 | 111.456 | 111.456 | 132.05x |
+
+### Individual Position Results
+
+Execution time and nodes per second are the median values
+from three runs for each position and configuration.
+
+| Position | Configuration | Depth | Score | Nodes | Time (ms) | NPS |
+|---|---|---:|---:|---:|---:|---:|
+| Start | Negamax | 4 | 0 | 206,604 | 286.372 | 721,452 |
+| Start | Alpha-beta | 4 | 0 | 28,778 | 58.507 | 491,872 |
+| Start | + Ordering | 4 | 0 | 25,180 | 44.619 | 564,337 |
+| Start | + TT | 4 | 0 | 23,114 | 38.487 | 600,562 |
+| Kiwipete | Negamax | 4 | 50 | 4,185,553 | 5570.333 | 751,401 |
+| Kiwipete | Alpha-beta | 4 | 50 | 101,678 | 163.555 | 621,675 |
+| Kiwipete | + Ordering | 4 | 50 | 17,841 | 34.582 | 515,907 |
+| Kiwipete | + TT | 4 | 50 | 15,571 | 28.284 | 550,533 |
+| Position 3 | Negamax | 4 | 10 | 46,256 | 25.471 | 1,816,033 |
+| Position 3 | Alpha-beta | 4 | 10 | 2,164 | 1.302 | 1,661,803 |
+| Position 3 | + Ordering | 4 | 10 | 1,420 | 1.001 | 1,418,581 |
+| Position 3 | + TT | 4 | 10 | 1,259 | 1.050 | 1,199,390 |
+| Position 4 | Negamax | 4 | -615 | 432,071 | 675.934 | 639,220 |
+| Position 4 | Alpha-beta | 4 | -615 | 51,028 | 104.486 | 488,371 |
+| Position 4 | + Ordering | 4 | -615 | 8,676 | 16.640 | 521,379 |
+| Position 4 | + TT | 4 | -615 | 8,437 | 13.874 | 608,133 |
+| Position 5 | Negamax | 4 | 275 | 2,167,397 | 3527.352 | 614,454 |
+| Position 5 | Alpha-beta | 4 | 275 | 56,481 | 71.949 | 785,017 |
+| Position 5 | + Ordering | 4 | 275 | 5,818 | 6.070 | 958,484 |
+| Position 5 | + TT | 4 | 275 | 5,406 | 9.140 | 591,473 |
+| Position 6 | Negamax | 4 | -110 | 3,986,610 | 4211.667 | 946,563 |
+| Position 6 | Alpha-beta | 4 | -110 | 138,689 | 155.628 | 891,155 |
+| Position 6 | + Ordering | 4 | -110 | 22,614 | 27.195 | 831,556 |
+| Position 6 | + TT | 4 | -110 | 21,735 | 27.453 | 791,705 |
+
+### Impact of Individual Optimizations
+
+| Optimization | Nodes Before | Nodes After | Reduction |
+|---|---:|---:|---:|
+| Alpha-beta pruning | 11,024,491 | 378,818 | 96.56% |
+| Move ordering | 378,818 | 81,549 | 78.47% |
+| Transposition table | 81,549 | 75,522 | 7.39% |
+| Overall | 11,024,491 | 75,522 | 99.31% |
+
+Alpha-beta pruning provided the largest reduction in search
+nodes. Captures-first move ordering further improved pruning
+by allowing earlier cutoffs.
+
+The transposition table reduced node counts across all six
+positions. However, its lookup and storage overhead can outweigh
+the benefit of avoiding repeated searches at shallow depths.
+Median execution time increased slightly in three positions.
+
+The fully optimized configuration achieved a 132.05x median
+speedup over plain negamax for this depth-4 benchmark suite.
+
+### Transposition Table Reuse
+
+Two consecutive depth-5 searches were performed from the
+starting position within the same UCI session.
+
+    uci
+    isready
+    ucinewgame
+    position startpos
+    go depth 5
+    go depth 5
+    quit
+
+| Metric | First Search | Repeated Search |
+|---|---:|---:|
+| Depth | 5 | 5 |
+| Best move | e2e4 | e2e4 |
+| Score (cp) | 70 | 70 |
+| Nodes searched | 173,537 | 21 |
+| Reported time (ms) | 268 | 0 |
+
+The repeated search visited 99.988% fewer nodes while
+preserving the best move and evaluation score.
+
+The second search completed within the timer's millisecond
+resolution. This measurement demonstrates the benefit of
+reusing cached results for an identical position and depth.
+
+### Regression and Sanitizer Testing
+
+| Environment | Tests | Passed | Failed | Time |
+|---|---:|---:|---:|---:|
+| Windows Release | 166 | 166 | 0 | 7.56 s |
+| Ubuntu WSL Debug + Sanitizers | 166 | 166 | 0 | 121.46 s |
+
+The sanitizer build used GCC 15.2.0 with AddressSanitizer
+and UndefinedBehaviorSanitizer enabled.
+
+The regression suite includes:
+
+- Bitboard operations and board consistency.
+- Legal move generation and special moves.
+- FEN parsing and position restoration.
+- Perft validation across six reference positions.
+- Search correctness and move ordering.
+- Incremental Zobrist hashing.
+- Transposition table storage and search integration.
+- UCI command handling.
+- Automated self-play from three different openings.
+
+All 166 tests passed in both environments. No sanitizer
+failures were detected during the tested execution paths.
+
+### Limitations
+
+These measurements are specific to the recorded hardware,
+compiler settings, search depth and benchmark positions.
+
+Performance improvements may vary at other search depths
+and in different positions. Timing measurements are also
+affected by system load, CPU frequency and memory behaviour.
+
+The benchmarks measure search efficiency and execution time.
+Playing strength requires separate evaluation through
+competitive games.
