@@ -6,10 +6,11 @@
 #include "board.h"
 #include "move_generator.h"
 #include "search.h"
-
+#include "uci.h"
+#include "zobrist.h"
 int main(int argc, char** argv) {
     init_attacks();
-
+    zobrist::init();
     if (argc > 1) {
         std::string command = argv[1];
 
@@ -120,6 +121,8 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::cout << "Chess engine\n";
-    return 0;
+    UCI uci(std::cin, std::cout);
+uci.loop();
+
+return 0;
 }
