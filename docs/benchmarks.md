@@ -133,3 +133,60 @@ establish a performance improvement.
 
 All 119 tests passed, including incremental hash validation,
 transpositions and random make/unmake sequences.
+## Transposition table
+
+The search uses a 16 MiB direct-mapped transposition table
+with 64-bit Zobrist keys and 16-byte entries.
+
+Entries store the position key, search depth, score, bound
+type and best move. The replacement policy is always-replace.
+
+Cached scores are reused when depth and bound requirements
+are satisfied. Stored moves are also used for move ordering.
+
+### Depth 5 comparison
+
+Both configurations use alpha-beta pruning and captures-first
+move ordering. Each TT-enabled search starts with a fresh table.
+
+| Position | Without TT | With TT | Reduction |
+|---|---:|---:|---:|
+| Start | 222383 | 173537 | 21.96% |
+| Kiwipete | 74463 | 65142 | 12.52% |
+| Position 3 | 10007 | 8263 | 17.43% |
+| Position 4 | 16503 | 15511 | 6.01% |
+| Position 5 | 97573 | 64509 | 33.89% |
+| Position 6 | 505182 | 422579 | 16.35% |
+| Total | 926111 | 749541 | 19.07% |
+
+### Table statistics
+
+| Position | Probes | Hits | Cutoffs |
+|---|---:|---:|---:|
+| Start | 24395 | 4597 | 3722 |
+| Kiwipete | 12720 | 2700 | 2623 |
+| Position 3 | 1652 | 205 | 194 |
+| Position 4 | 3312 | 421 | 398 |
+| Position 5 | 6042 | 1078 | 1062 |
+| Position 6 | 51999 | 4497 | 4342 |
+| Total | 100120 | 13498 | 12341 |
+
+### Results
+
+- Aggregate node reduction: 19.07%
+- Aggregate hit rate: 13.48%
+- Aggregate cutoff rate: 12.33%
+- Identical scores and best moves across all six positions.
+
+Combined elapsed time decreased from 2080.01 ms to
+1536.50 ms in the recorded run. Timings include table
+initialization and may vary between runs.
+
+The table reduced node counts in every tested position,
+although initialization and lookup overhead can outweigh
+the savings in smaller searches.
+
+### Reproduction
+
+    chess_engine search-no-tt 5 "<FEN>"
+    chess_engine search 5 "<FEN>"
