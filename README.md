@@ -95,3 +95,8 @@ quiescence search or repetition detection.
 - [Perft validation](docs/perft-debug-log.md)
 - [Sample game](docs/sample-game.pgn)
 - [Engine architecture](docs/architecture.md)
+## Acknowledgements
+
+Piece-square tables are adapted from Tomasz Michniewski's
+[Simplified Evaluation Function](https://www.chessprogramming.org/Simplified_Evaluation_Function)
+on the Chess Programming Wiki (CC BY-SA 3.0).
