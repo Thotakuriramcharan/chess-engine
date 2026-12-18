@@ -1,0 +1,25 @@
+[Event "?"]
+[Site "?"]
+[Date "2026.12.18"]
+[Round "?"]
+[White "Ramcharan"]
+[Black "BitboardEngine"]
+[Result "0-1"]
+[ECO "B00"]
+[GameDuration "00:01:32"]
+[GameEndTime "2026-12-18T20:35:26.155 India Standard Time"]
+[GameStartTime "2026-12-18T20:33:53.518 India Standard Time"]
+[Opening "King's pawn"]
+[PlyCount "32"]
+[TimeControl "40/900"]
+[Variation "Nimzowitsch defense"]
+
+1. e4 Nc6 {-0.70/4 0.018s} 2. Qf3 {2.6s} e5 {-0.85/4 0.011s} 3. Bc4 {2.6s}
+d5 {-1.70/4 0.007s} 4. Bxd5 {3.1s} Nh6 {-3.30/4 0.011s} 5. Nh3 {5.1s}
+Nd4 {-1.05/4 0.004s} 6. Qg3 {10s} Nxc2+ {+3.60/4 0.005s} 7. Kd1 {10.0s}
+Nxa1 {+2.65/4 0.007s} 8. Qxe5+ {6.8s} Kd7 {+2.10/4 0.005s} 9. Bc4 {8.8s}
+Qh4 {+2.50/4 0.022s} 10. Bb5+ {2.5s} c6 {+2.50/4 0.004s} 11. Be2 {8.2s}
+Kd8 {+2.55/4 0.012s} 12. Qd6+ {5.7s} Bxd6 {+12.10/4 0.004s} 13. Ng5 {3.0s}
+Qxg5 {+13.60/4 0.012s} 14. Nc3 {3.5s} Qxg2 {+16.95/4 0.012s} 15. Nd5 {3.6s}
+Qxh1+ {+M3/4 0.014s} 16. Bf1 {6.0s} Qxf1# {+M1/4 0.007s, Black mates} 0-1
+
